@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>小沉淀资料库 · 大学生资料检索</title>
-<link rel="stylesheet" href="assets/style.css?v=20261202i">
+<link rel="stylesheet" href="assets/style.css?v=20261202k">
 </head>
 <body data-page="home">
 
@@ -47,22 +47,50 @@
 
 <main class="wrap">
 
-  <!-- 考试日历：月历 + 节点清单合并在一起 -->
+  <!-- 考试日历：月 / 议程 / 倒计时三视图 + 全年节点清单 -->
   <section class="section" id="calendar">
-    <div class="sec-head">
+    <div class="sec-head cal-sec-head">
       <h2 class="section-title">考试日历</h2>
-      <a class="sec-link" href="library.html">进资料库 →</a>
-    </div>
-    <div class="cal-card">
-      <div class="cal-toolbar">
-        <button class="btn" id="homePrev">← 上月</button>
-        <div class="cal-title" id="homeCalTitle"></div>
-        <button class="btn" id="homeNext">下月 →</button>
-        <button class="btn grow" id="homeToday">回到本月</button>
+      <div class="cal-views" id="calViews" role="group" aria-label="日历视图切换">
+        <button type="button" class="cv-btn active" data-view="month" aria-pressed="true">月</button>
+        <button type="button" class="cv-btn" data-view="agenda" aria-pressed="false">议程</button>
+        <button type="button" class="cv-btn" data-view="countdown" aria-pressed="false">倒计时</button>
       </div>
-      <div class="month-scroll"><div class="month-grid" id="homeMonthGrid"></div></div>
-      <div class="day-panel" id="homeDayPanel" style="display:none"></div>
     </div>
+
+    <div class="cal-filters" id="calFilters"></div>
+    <div class="cal-today-tip" id="calTodayTip" style="display:none"></div>
+
+    <div id="calMonthWrap">
+      <div class="cal-card">
+        <div class="cal-toolbar">
+          <button class="btn" id="calPrev">← 上月</button>
+          <div class="cal-title" id="calTitle"></div>
+          <button class="btn" id="calNext">下月 →</button>
+          <button class="btn grow" id="calToday">回到今天</button>
+          <button class="btn" id="calIcsBtn">导出本月 .ics</button>
+        </div>
+        <div class="month-scroll">
+          <div class="month-grid cal-grid-v2" id="calGrid" role="grid" aria-label="考试日历月视图"></div>
+        </div>
+        <div class="day-panel cal-panel-v2" id="calDayPanel" style="display:none"></div>
+        <div class="cal-summary" id="calSummary"></div>
+      </div>
+    </div>
+
+    <div id="calAgendaWrap" style="display:none">
+      <div class="cal-card">
+        <div class="ag-top"><b>接下来会发生什么</b><span>按时间顺序，先看最近的</span></div>
+        <div id="agendaList"></div>
+        <button type="button" class="btn" id="agendaMore">加载更远（+30 天）</button>
+      </div>
+    </div>
+
+    <div id="calCountdownWrap" style="display:none">
+      <div class="cal-card"><div id="countdownList"></div></div>
+    </div>
+
+    <div class="cal-event-detail" id="calEventDetail" style="display:none"></div>
 
     <details class="exam-details">
       <summary class="exam-summary">全部考试节点 <span id="examCount">—</span> 条 ▾</summary>
@@ -98,28 +126,30 @@
 
 </main>
 
+<div class="cal-drawer" id="calDrawer" style="display:none">
+  <div class="cd-mask" data-drawer-close></div>
+  <div class="cd-sheet" role="dialog" aria-modal="true" aria-label="当日事件">
+    <div class="cd-sheet-head"><b>当日事件</b><button type="button" id="calDrawerClose" aria-label="关闭当日事件">×</button></div>
+    <div class="cd-sheet-body" id="calDrawerBody"></div>
+  </div>
+</div>
+
 <footer class="site-footer">
   资料来源于网络整理，如有侵权请联系我删除 · 站点地址 <a href="https://hp3327.github.io/xiaochendian-library/" target="_blank" rel="noopener">https://hp3327.github.io/xiaochendian-library/</a> · 更新于 <span id="updateDate"></span>
 </footer>
 
-<script src="data/data.js?v=20261202i"></script>
-<script src="assets/app.js?v=20261202i"></script>
+<script src="data/data.js?v=20261202k"></script>
+<script src="data/calendar.js?v=20261202k"></script>
+<script src="assets/app.js?v=20261202k"></script>
+<script src="assets/calendar.js?v=20261202k"></script>
 <script>
 (function(){
   var lvClass = {'官方确定':'ok','待核验':'warn','我的推断':'guess'};
 
-  // 首页月历
-  createMonthCalendar({
-    grid: document.getElementById('homeMonthGrid'),
-    panel: document.getElementById('homeDayPanel'),
-    title: document.getElementById('homeCalTitle'),
-    prevBtn: document.getElementById('homePrev'),
-    nextBtn: document.getElementById('homeNext'),
-    todayBtn: document.getElementById('homeToday'),
-    maxLabels: 3
-  });
+  /* 月/议程/倒计时由 assets/calendar.js 独立渲染（数据来自 data/calendar.js）；
+     旧 createMonthCalendar 保留在 app.js 里作兜底，不再在首页调用。 */
 
-  /* ---------- 节点清单（与月历合并） ---------- */
+  /* ---------- 节点清单（全年关键节点，供筛选与空状态跳转） ---------- */
   var examState = { level:'', cat:'' };
   var examLevels = ['全部','官方确定','待核验','我的推断'];
   var examCats = ['全部'].concat((function(){

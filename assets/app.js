@@ -278,13 +278,15 @@ function markActiveNav(page) {
   });
 }
 
-/* ---------- 红包访问闸门 ----------
-   流程：进入网站 → 点「一键领取红包」（新标签打开淘宝闪购）→ 3-2-1 倒计时 → 自动进入。
-   领过一次就不再拦：写入带时间戳的标记，多存储兜底（localStorage → sessionStorage → cookie），
-   默认 24 小时内打开本站都不再弹（含新开标签、站内切换）。改时长调整 GATE_HOURS。
-   链接配置在 SITE_DATA.meta.rewardUrl，换链接只改数据文件一处。 */
+/* ---------- 非阻断领券条（决策 2A：日历第一、无前置拦截） ----------
+   旧版是全屏遮罩 + 3-2-1 倒计时，会拦住日历首屏，已废弃。
+   现在只在页面底部（页脚之前、普通文档流）放一条轻量提示条：
+   不遮挡内容、不锁 body、不倒计时、不要求任何前置动作，点 × 可关闭。
+   文案沿用老板自写版；换成「领券才能使用」这类限制语是禁止的（9.3）。
+   链接仍配置在 SITE_DATA.meta.rewardUrl，换链接只改数据文件一处。 */
 var GATE_HOURS = 24;
 var GATE_KEY = 'xd_gate_ts';
+var BAR_KEY = 'xd_reward_bar_closed';
 
 function gateStamp() {
   var v = 0;
@@ -308,83 +310,30 @@ function gateMark() {
 }
 
 function initRewardGate() {
-  if (gatePassed()) return;
-  if (document.getElementById('rewardGate')) return;
+  var url = (SITE_DATA.meta && SITE_DATA.meta.rewardUrl) || '';
+  if (!url || document.getElementById('rewardBar')) return;
+  var closed = false;
+  try { closed = localStorage.getItem(BAR_KEY) === '1'; } catch (e) {}
+  if (closed) return;
 
-  const url = (SITE_DATA.meta && SITE_DATA.meta.rewardUrl) || '';
+  var bar = document.createElement('div');
+  bar.id = 'rewardBar';
+  bar.className = 'reward-bar';
+  bar.innerHTML =
+      '<div class="rb-text">资料收集不易，平时打车外卖可以菜单栏日常红包领券，权当支持创作者。</div>'
+    + '<a class="btn primary rb-btn" id="rewardBarBtn" href="' + url + '" target="_blank" rel="noopener">领券 ↗</a>'
+    + '<button class="rb-close" id="rewardBarClose" type="button" aria-label="关闭领券提示">×</button>';
+  var footer = document.querySelector('.site-footer');
+  if (footer && footer.parentNode) footer.parentNode.insertBefore(bar, footer);
+  else document.body.appendChild(bar);
 
-  const mask = document.createElement('div');
-  mask.id = 'rewardGate';
-  mask.className = 'gate-mask';
-  mask.innerHTML =
-    '<div class="gate-card">' +
-      '<div class="gate-icon">🧧</div>' +
-      '<div class="gate-title">先领红包，再查资料</div>' +
-      '<div class="gate-desc">本站资料免费检索、一键复制。点下面按钮领一张淘宝闪购红包，权当支持创作者。领一次就够，之后直接进站。</div>' +
-      '<a class="btn primary gate-reward" id="gateRewardBtn" href="' + (url || '#') + '" target="_blank" rel="noopener">一键领取淘宝闪购红包</a>' +
-      '<button class="btn gate-enter" id="gateEnterBtn" disabled>领完自动进入</button>' +
-      '<div class="gate-count" id="gateCount" style="display:none">' +
-        '<span class="gc-num" id="gateNum">3</span>' +
-        '<span class="gc-tip">领券成功，即将进入</span>' +
-      '</div>' +
-      '<div class="gate-foot">资料来源于网络整理，如有侵权请联系我删除。</div>' +
-    '</div>';
-  document.body.appendChild(mask);
-  document.body.style.overflow = 'hidden';
-
-  const rewardBtn = document.getElementById('gateRewardBtn');
-  const enterBtn = document.getElementById('gateEnterBtn');
-  const countBox = document.getElementById('gateCount');
-  const numEl = document.getElementById('gateNum');
-  let claimed = false, timer = null;
-
-  function finish() {
-    gateMark();
-    mask.style.display = 'none';
-    document.body.style.overflow = '';
-    clearInterval(timer);
-  }
-
-  function startCountdown() {
-    countBox.style.display = 'block';
-    let n = 3;
-    numEl.textContent = n;
-    clearInterval(timer);
-    timer = setInterval(() => {
-      n -= 1;
-      if (n > 0) { numEl.textContent = n; return; }
-      clearInterval(timer);
-      finish();
-    }, 1000);
-  }
-
-  // 未配置链接时直接放行，避免把访客挡在外面
-  if (!url) {
-    rewardBtn.style.display = 'none';
-    enterBtn.disabled = false;
-    enterBtn.textContent = '进入网站';
-    enterBtn.addEventListener('click', finish);
-    document.body.style.overflow = '';
-    return;
-  }
-
-  // 点「领券」：立刻记下已领（防止倒计时中途刷新又被拦），同时开倒计时
-  rewardBtn.addEventListener('click', () => {
-    if (claimed) return;
-    claimed = true;
-    gateMark();
-    rewardBtn.classList.add('done');
-    rewardBtn.textContent = '红包页面已打开（可再点一次）';
-    enterBtn.disabled = false;
-    enterBtn.textContent = '立即进入 →';
-    startCountdown();
-  });
-
-  enterBtn.addEventListener('click', () => {
-    if (!claimed) { showToast('先点上面的按钮领一下红包'); return; }
-    finish();
+  document.getElementById('rewardBarBtn').addEventListener('click', function () { gateMark(); });
+  document.getElementById('rewardBarClose').addEventListener('click', function () {
+    try { localStorage.setItem(BAR_KEY, '1'); } catch (e) {}
+    bar.style.display = 'none';
   });
 }
+
 
 /* ---------- 月历网格（首页与日历页共用） ----------
    conf: { grid, panel, title, prevBtn, nextBtn, todayBtn, maxLabels, compact }

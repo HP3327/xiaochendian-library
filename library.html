@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>资料库 · 小沉淀资料库</title>
-<link rel="stylesheet" href="assets/style.css?v=20261202i">
+<link rel="stylesheet" href="assets/style.css?v=20261202k">
 </head>
 <body data-page="library">
 
@@ -64,6 +64,8 @@
   </section>
 
   <section class="section">
+    <!-- 3.1 从日历跳进来时的来源提示条 -->
+    <div class="cal-from-bar" id="calFromBar" style="display:none"></div>
     <div class="result-count" id="resultCount"></div>
     <div class="subbar" id="subBar" style="display:none"></div>
     <div id="itemList"></div>
@@ -75,16 +77,71 @@
   资料来源于网络整理，如有侵权请联系我删除 · 站点地址 <a href="https://hp3327.github.io/xiaochendian-library/" target="_blank" rel="noopener">https://hp3327.github.io/xiaochendian-library/</a>
 </footer>
 
-<script src="data/data.js?v=20261202i"></script>
-<script src="data/professionals.js?v=20261202i"></script>
-<script src="assets/app.js?v=20261202i"></script>
+<script src="data/data.js?v=20261202k"></script>
+<script src="data/calendar.js?v=20261202k"></script>
+<script src="data/professionals.js?v=20261202k"></script>
+<script src="assets/app.js?v=20261202k"></script>
 <script>
 (function(){
-  var state = { q:'', cat:'', aud:'', pri:'', link:'', sub:'' };
+  var state = { q:'', cat:'', aud:'', pri:'', link:'', sub:'', calPaths:[], calEvent:'' };
   var params = new URLSearchParams(location.search);
   if (params.get('cat')) state.cat = params.get('cat');
   if (params.get('q')) state.q = params.get('q');
   if (params.get('aud')) state.aud = params.get('aud');
+  if (params.get('sub')) state.sub = params.get('sub');
+
+  /* ---------- 3.1 日历 → 资料库 ---------- */
+  var calEvents   = (typeof CALENDAR_EVENTS !== 'undefined') ? CALENDAR_EVENTS : [];
+  var calPathsMap = (typeof CALENDAR_PATHS !== 'undefined') ? CALENDAR_PATHS : {};
+  if (params.get('from') === 'calendar') {
+    state.calPaths = params.getAll('path');
+    state.calEvent = params.get('event') || '';
+  }
+  function escAttr(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+  function renderCalBar(){
+    var bar = document.getElementById('calFromBar');
+    if (!state.calPaths.length) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+    var ev = calEvents.filter(function(e){ return e.id === state.calEvent; })[0];
+    var name = ev ? (ev.fullTitle || ev.title) : '相关节点';
+    bar.style.display = 'flex';
+    bar.innerHTML = '<span>📅 来自日历：<b>' + escAttr(name) + '</b> 的相关资料</span>'
+      + '<button type="button" id="calFromClear">清除日历筛选</button>';
+    document.getElementById('calFromClear').addEventListener('click', function(){
+      state.calPaths = []; state.calEvent = '';
+      state.cat = ''; state.sub = '';
+      var p = new URLSearchParams(location.search);
+      ['from','event','path','cat','sub'].forEach(function(k){ p.delete(k); });
+      var qs = p.toString();
+      if (history.replaceState) history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+      document.querySelectorAll('.chip[data-type="cat"]').forEach(function(c){
+        c.classList.toggle('active', c.getAttribute('data-val') === '');
+      });
+      render();
+    });
+  }
+
+  /* ---------- 3.2 资料库 → 日历：卡片角落的「相关节点」 ---------- */
+  function relatedEvent(it){
+    if (!calEvents.length || !Object.keys(calPathsMap).length) return null;
+    var paths = Object.keys(calPathsMap).filter(function(p){
+      var m = calPathsMap[p];
+      return m.cat === it.category && (!m.sub || !it.subcategory || m.sub === it.subcategory);
+    });
+    if (!paths.length) return null;
+    var t = new Date(); t.setHours(0,0,0,0);
+    var tk = t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') + '-' + String(t.getDate()).padStart(2,'0');
+    var future = calEvents.filter(function(ev){
+      return (ev.paths || []).some(function(p){ return paths.indexOf(p) >= 0; })
+        && (ev.endDate || ev.date) >= tk;
+    }).sort(function(a,b){ return a.date.localeCompare(b.date); });
+    return future[0] || null;
+  }
+  function calCorner(it){
+    var ev = relatedEvent(it);
+    if (!ev) return '';
+    return '<a class="item-cal" href="index.html?focus=' + encodeURIComponent(ev.id) + '"'
+      + ' title="' + escAttr((ev.fullTitle || ev.title) + ' · ' + ev.date) + '">📅 相关节点</a>';
+  }
 
   document.getElementById('totalCount').textContent = SITE_DATA.items.length;
 
@@ -177,6 +234,7 @@
       + '</div>'
       + '<div class="bundle-actions">' + actionHTML(it) + '</div>'
       + linkLine(it)
+      + calCorner(it)
       + '</div>';
   }
 
@@ -187,7 +245,7 @@
       +   '<div class="item-title">' + it.title + '</div>'
       +   '<div class="item-tags">' + pubTags(it) + '</div>'
       + '</div><div class="item-actions">' + actionHTML(it) + '</div></div>'
-      + '<div class="item-link">来源：' + (it.source || '—') + ' · 节点：' + (it.node || '—') + '</div>'
+      + '<div class="item-link">来源：' + (it.source || '—') + ' · 节点：' + (it.node || '—') + calCorner(it) + '</div>'
       + linkLine(it)
       + '</div>';
   }
@@ -196,6 +254,16 @@
   function render(){
     var terms = expandQuery(state.q);
     var catHits = catsMatchingQuery(state.q);
+    /* 日历带过来的路径筛选：按 path→cat/sub 映射收窄范围；
+       多个 path 只按分类集合，单个 path 且带 sub 时精确到子类。 */
+    var calCats = {}, calSub = null, calN = 0;
+    state.calPaths.forEach(function(p){
+      var m = calPathsMap[p];
+      if (!m) return;
+      calN++;
+      if (m.cat) calCats[m.cat] = 1;
+      if (m.sub) calSub = m.sub;
+    });
     function pass(it, useSub){
       if (state.cat && it.category !== state.cat) return false;
       if (state.aud && (it.audience || []).indexOf(state.aud) < 0) return false;
@@ -203,6 +271,10 @@
       if (state.link === 'has' && !(it.link || it.kouling)) return false;
       if (state.link === 'none' && (it.link || it.kouling)) return false;
       if (useSub && state.sub && it.subcategory !== state.sub) return false;
+      if (calN) {
+        if (Object.keys(calCats).length && !calCats[it.category]) return false;
+        if (calN === 1 && calSub && it.subcategory !== calSub) return false;
+      }
       if (state.q) {
         // 命中的是某个考试大类（如「六级」→ 四六级），整类都算相关；其余靠标题关键词精准命中
         var inCat = catHits.indexOf(it.category) >= 0;
@@ -225,7 +297,7 @@
 
     var countEl = document.getElementById('resultCount');
     countEl.textContent = '找到 ' + list.length + ' 条资料' + (bundles.length ? ' · 最全合集已置顶' : '');
-
+    renderCalBar();
     renderSubBar(baseList, terms);
 
     if (list.length === 0) {
