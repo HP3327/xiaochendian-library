@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>资料库 · 小沉淀资料库</title>
+<link rel="stylesheet" href="assets/style.css?v=20261202i">
+</head>
+<body data-page="library">
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-mark">📚</span>
+      <span class="brand-text">
+        <strong>小沉淀资料库</strong>
+        <small>大学生资料检索文库</small>
+      </span>
+    </a>
+    <nav class="nav">
+      <a href="index.html" data-page="home">首页</a>
+      <a href="library.html" data-page="library">资料库</a>
+      <a href="majors.html" data-page="majors">专业</a>
+      <a href="about.html" data-page="about">关于</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="section">
+    <div class="sec-head">
+      <h2 class="section-title">资料库</h2>
+      <span class="sec-link">共 <span id="totalCount">—</span> 条，点「一键复制」拿走</span>
+    </div>
+    <div class="search-box">
+      <input type="text" id="q" placeholder="搜考试名、科目或资料类型，如：六级、408、真题" autocomplete="off">
+      <button type="button" id="clearBtn" class="ghost">清空</button>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="filters">
+      <div class="filter-row">
+        <div class="filter-label">分类</div>
+        <div class="chips" id="catChips"></div>
+      </div>
+      <button type="button" class="adv-toggle" id="advToggle">更多筛选：人群 / 优先级 / 链接状态 ▾</button>
+      <div class="filter-adv" id="advFilters">
+        <div class="filter-row">
+          <div class="filter-label">适用人群</div>
+          <div class="chips" id="audChips"></div>
+        </div>
+        <div class="filter-row">
+          <div class="filter-label">优先级</div>
+          <div class="chips" id="priChips"></div>
+        </div>
+        <div class="filter-row">
+          <div class="filter-label">链接状态</div>
+          <div class="chips" id="linkChips"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="result-count" id="resultCount"></div>
+    <div class="subbar" id="subBar" style="display:none"></div>
+    <div id="itemList"></div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  资料来源于网络整理，如有侵权请联系我删除 · 链接可能失效，以实际打开为准
+</footer>
+
+<script src="data/data.js?v=20261202i"></script>
+<script src="data/professionals.js?v=20261202i"></script>
+<script src="assets/app.js?v=20261202i"></script>
+<script>
+(function(){
+  var state = { q:'', cat:'', aud:'', pri:'', link:'', sub:'' };
+  var params = new URLSearchParams(location.search);
+  if (params.get('cat')) state.cat = params.get('cat');
+  if (params.get('q')) state.q = params.get('q');
+  if (params.get('aud')) state.aud = params.get('aud');
+
+  document.getElementById('totalCount').textContent = SITE_DATA.items.length;
+
+  document.getElementById('catChips').innerHTML =
+    '<span class="chip' + (state.cat===''?' active':'') + '" data-type="cat" data-val="">全部</span>' +
+    SITE_DATA.categories.map(function(c){
+      return '<span class="chip' + (state.cat===c.id?' active':'') + '" data-type="cat" data-val="'+c.id+'">'+c.icon+' '+c.name+'</span>';
+    }).join('');
+
+  var audiences = ['大一','大二','大三','大四','研一','研二','研三'];
+  document.getElementById('audChips').innerHTML =
+    '<span class="chip' + (state.aud===''?' active':'') + '" data-type="aud" data-val="">全部</span>' +
+    audiences.map(function(a){
+      return '<span class="chip' + (state.aud===a?' active':'') + '" data-type="aud" data-val="'+a+'">'+a+'</span>';
+    }).join('');
+
+  document.getElementById('priChips').innerHTML =
+    '<span class="chip' + (state.pri===''?' active':'') + '" data-type="pri" data-val="">全部</span>' +
+    ['P0','P1','P2'].map(function(p){
+      return '<span class="chip' + (state.pri===p?' active':'') + '" data-type="pri" data-val="'+p+'">'+p+'</span>';
+    }).join('');
+
+  document.getElementById('linkChips').innerHTML =
+    '<span class="chip' + (state.link===''?' active':'') + '" data-type="link" data-val="">全部</span>' +
+    '<span class="chip' + (state.link==='has'?' active':'') + '" data-type="link" data-val="has">有链接</span>' +
+    '<span class="chip' + (state.link==='none'?' active':'') + '" data-type="link" data-val="none">待补链接</span>';
+
+  document.querySelectorAll('.chip[data-type]').forEach(function(chip){
+    chip.addEventListener('click', function(){
+      var type = chip.getAttribute('data-type');
+      var val = chip.getAttribute('data-val');
+      state[type] = val;
+      if (type === 'cat') state.sub = '';
+      document.querySelectorAll('.chip[data-type="'+type+'"]').forEach(function(c){ c.classList.remove('active'); });
+      chip.classList.add('active');
+      render();
+    });
+  });
+
+  var qInput = document.getElementById('q');
+  qInput.value = state.q;
+  qInput.addEventListener('input', function(){ state.q = qInput.value.trim(); state.sub = ''; render(); });
+  document.getElementById('clearBtn').addEventListener('click', function(){
+    state.q=''; state.cat=''; state.aud=''; state.pri=''; state.link=''; state.sub='';
+    qInput.value='';
+    document.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('active', c.getAttribute('data-val')===''); });
+    render();
+  });
+  document.getElementById('advToggle').addEventListener('click', function(){
+    var box = document.getElementById('advFilters');
+    var open = box.classList.toggle('open');
+    this.textContent = open ? '收起筛选 ▴' : '更多筛选：人群 / 优先级 / 链接状态 ▾';
+  });
+
+  /* ---------- 卡片 ---------- */
+  function actionHTML(it){
+    var hasLink = !!(it.link || it.kouling);
+    return (hasLink ? '<button class="btn primary" data-copy-id="'+it.id+'">一键复制</button>' : '') +
+      (it.link && it.link.indexOf('http') === 0 ? '<a class="btn" href="'+it.link+'" target="_blank" rel="noopener">打开</a>' : '');
+  }
+  function linkLine(it){
+    if (!(it.link || it.kouling)) return '';
+    return '<div class="item-link">' + (it.kouling
+      ? '百度网盘口令：' + it.kouling
+      : '链接：' + it.link + (it.pwd ? ' · 提取码：' + it.pwd : '')) + '</div>';
+  }
+
+  /* 对外展示的标签：格式 / 适用年级 / 自制 / 核验 / 待补链接。
+     优先级 P0、风险等级属于内部标注，不对外露出。 */
+  function pubTags(it){
+    var t = [];
+    if (it.format) t.push('<span class="tag">' + it.format + '</span>');
+    var aud = it.audience || [];
+    if (aud.length) t.push('<span class="tag">' + (aud.length > 3 ? aud.slice(0, 3).join(' · ') + '…' : aud.join(' · ')) + '</span>');
+    if (it.source === '自制') t.push('<span class="tag self">自制</span>');
+    if ((it.keywords || '').indexOf('已核验') === 0) t.push('<span class="tag ok">已核验</span>');
+    if (!it.link && !it.kouling) t.push('<span class="tag nolink">待补链接</span>');
+    return t.join('');
+  }
+
+  function bundleCardHTML(it){
+    return '<div class="item bundle">'
+      + '<div class="bundle-flag">★ 最全合集 · 建议先拿这份</div>'
+      + '<div class="bundle-title">' + it.title + '</div>'
+      + '<div class="bundle-sub">'
+      +   '<span>' + (it.subcategory || '合集') + '</span>'
+      +   '<span>格式 ' + (it.format || '多格式') + '</span>'
+      +   '<span>适用 ' + ((it.audience || []).join('、') || '全部年级') + '</span>'
+      +   (it.node ? '<span>' + it.node + '</span>' : '')
+      + '</div>'
+      + '<div class="bundle-actions">' + actionHTML(it) + '</div>'
+      + linkLine(it)
+      + '</div>';
+  }
+
+  function cardHTML(it){
+    return '<div class="item' + (it.bundle ? ' bundle' : '') + '">'
+      + (it.bundle ? '<div class="bundle-flag">★ 最全合集</div>' : '')
+      + '<div class="item-head"><div class="item-main">'
+      +   '<div class="item-title">' + it.title + '</div>'
+      +   '<div class="item-tags">' + pubTags(it) + '</div>'
+      + '</div><div class="item-actions">' + actionHTML(it) + '</div></div>'
+      + '<div class="item-link">来源：' + (it.source || '—') + ' · 节点：' + (it.node || '—') + '</div>'
+      + linkLine(it)
+      + '</div>';
+  }
+
+  /* ---------- 渲染 ---------- */
+  function render(){
+    var terms = expandQuery(state.q);
+    var catHits = catsMatchingQuery(state.q);
+    function pass(it, useSub){
+      if (state.cat && it.category !== state.cat) return false;
+      if (state.aud && (it.audience || []).indexOf(state.aud) < 0) return false;
+      if (state.pri && it.priority !== state.pri) return false;
+      if (state.link === 'has' && !(it.link || it.kouling)) return false;
+      if (state.link === 'none' && (it.link || it.kouling)) return false;
+      if (useSub && state.sub && it.subcategory !== state.sub) return false;
+      if (state.q) {
+        // 命中的是某个考试大类（如「六级」→ 四六级），整类都算相关；其余靠标题关键词精准命中
+        var inCat = catHits.indexOf(it.category) >= 0;
+        if (!inCat && !matchQuery(it, state.q, terms)) return false;
+      }
+      return true;
+    }
+    var baseList = SITE_DATA.items.filter(function(it){ return pass(it, false); });
+    var list = state.sub ? baseList.filter(function(it){ return it.subcategory === state.sub; }) : baseList;
+
+    list.sort(sortItems);
+
+    var searching = !!state.q || !!state.cat;
+    var bundles = [];
+    var rest = list;
+    if (searching) {
+      bundles = list.filter(function(it){ return it.bundle; });
+      rest = list.filter(function(it){ return !it.bundle; });
+    }
+
+    var countEl = document.getElementById('resultCount');
+    countEl.textContent = '找到 ' + list.length + ' 条资料' + (bundles.length ? ' · 最全合集已置顶' : '');
+
+    renderSubBar(baseList, terms);
+
+    if (list.length === 0) {
+      document.getElementById('itemList').innerHTML = '<div class="empty-state">没有匹配的资料，换个关键词试试</div>';
+      return;
+    }
+
+    var html = '';
+
+    if (bundles.length) {
+      html += '<div class="bundle-zone">'
+        + '<div class="zone-head"><span class="zone-flag">最全合集</span><span class="zone-tip">先拿这一份，下面再按类型挑</span></div>'
+        + bundles.map(bundleCardHTML).join('')
+        + '</div>';
+    }
+
+    var grouped = groupByCategory(rest);
+
+    grouped.order.forEach(function(catId){
+      var g = grouped.map[catId];
+      html += '<div class="cat-block">'
+        + '<div class="cat-head"><span class="cat-ico">' + categoryIcon(catId) + '</span>'
+        +   '<b>' + categoryName(catId) + '</b><span class="cat-n">' + g.count + ' 条</span></div>';
+      g.subOrder.forEach(function(sub){
+        var items = g.subs[sub];
+        html += '<div class="sub-block">'
+          + '<div class="sub-head"><span class="sub-name">' + sub + '</span><span class="sub-n">' + items.length + ' 条</span></div>'
+          + '<div class="item-list">' + items.map(cardHTML).join('') + '</div>'
+          + '</div>';
+      });
+      html += '</div>';
+    });
+
+    document.getElementById('itemList').innerHTML = html;
+    bindCopyButtons(document.getElementById('itemList'));
+  }
+
+  /* 子类快筛：结果集中在一个分类时，把该分类的子类列出来，点一下只看这一类 */
+  function renderSubBar(list, terms){
+    var bar = document.getElementById('subBar');
+    var cats = [];
+    list.forEach(function(it){ if (cats.indexOf(it.category) < 0) cats.push(it.category); });
+    if (cats.length !== 1 || list.length < 4) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+    var catId = cats[0];
+    var inCat = list.filter(function(it){ return it.category === catId; });
+    var present = [];
+    inCat.forEach(function(it){ if (it.subcategory && present.indexOf(it.subcategory) < 0) present.push(it.subcategory); });
+    var subs = (SUB_ORDER[catId] || []).filter(function(s){ return present.indexOf(s) >= 0; });
+    present.forEach(function(s){ if (subs.indexOf(s) < 0) subs.push(s); });
+    if (subs.length < 2) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+    var counts = {};
+    list.forEach(function(it){ counts[it.subcategory] = (counts[it.subcategory] || 0) + 1; });
+    bar.style.display = 'block';
+    bar.innerHTML = '<span class="subbar-label">按类型挑</span>' +
+      '<button class="sbtn' + (state.sub === '' ? ' active' : '') + '" data-sub="">全部</button>' +
+      subs.map(function(s){
+        return '<button class="sbtn' + (state.sub === s ? ' active' : '') + '" data-sub="' + s + '">' + s +
+          '<i>' + (counts[s] || 0) + '</i></button>';
+      }).join('');
+    bar.querySelectorAll('.sbtn').forEach(function(b){
+      b.addEventListener('click', function(){
+        state.sub = b.getAttribute('data-sub');
+        render();
+      });
+    });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

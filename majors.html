@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>专业大类 · 小沉淀资料库</title>
+<link rel="stylesheet" href="assets/style.css?v=20261202i">
+</head>
+<body data-page="majors">
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-mark">📚</span>
+      <span class="brand-text">
+        <strong>小沉淀资料库</strong>
+        <small>大学生资料检索文库</small>
+      </span>
+    </a>
+    <nav class="nav">
+      <a href="index.html" data-page="home">首页</a>
+      <a href="library.html" data-page="library">资料库</a>
+      <a href="majors.html" data-page="majors">专业</a>
+      <a href="about.html" data-page="about">关于</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="section">
+    <div class="sec-head">
+      <h2 class="section-title">专业大类</h2>
+      <span class="sec-link" id="statLine">—</span>
+    </div>
+    <div class="search-box">
+      <input type="text" id="mq" placeholder="搜专业类或专业名，如：计算机类、汉语言文学、法学…" autocomplete="off">
+      <button type="button" id="mClear" class="ghost">清空</button>
+    </div>
+    <div class="chips gate-chips" id="gateChips" style="margin-top:12px"></div>
+  </section>
+
+  <section class="section">
+    <div class="result-count" id="mCount"></div>
+    <div id="majorList"></div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  专业分类依据教育部《普通高等学校本科专业目录（2025年）》 · 资料来源于网络整理，如有侵权请联系我删除
+</footer>
+
+<script src="data/data.js?v=20261202i"></script>
+<script src="data/professionals.js?v=20261202i"></script>
+<script src="assets/app.js?v=20261202i"></script>
+<script>
+(function(){
+  var P = window.PROFESSIONS;
+  var state = { q:'', gate:'' };
+
+  // 站内已有资料按专业类统计
+  var siteCount = {};
+  (SITE_DATA.items || []).forEach(function(it){
+    if (it.major) siteCount[it.major] = (siteCount[it.major] || 0) + 1;
+  });
+
+  document.getElementById('statLine').textContent =
+    P.gateCount + ' 个学科门类 · ' + P.subCount + ' 个专业类 · ' + P.majorCount + ' 个专业';
+
+  document.getElementById('gateChips').innerHTML =
+    '<span class="chip' + (state.gate===''?' active':'') + '" data-gate="">全部</span>' +
+    P.gates.map(function(g){
+      return '<span class="chip' + (state.gate===g.id?' active':'') + '" data-gate="' + g.id + '">' + g.icon + ' ' + g.name + '</span>';
+    }).join('');
+
+  document.querySelectorAll('[data-gate]').forEach(function(c){
+    c.addEventListener('click', function(){
+      state.gate = c.getAttribute('data-gate');
+      document.querySelectorAll('[data-gate]').forEach(function(x){ x.classList.remove('active'); });
+      c.classList.add('active');
+      render();
+    });
+  });
+
+  var qInput = document.getElementById('mq');
+  qInput.addEventListener('input', function(){ state.q = qInput.value.trim(); render(); });
+  document.getElementById('mClear').addEventListener('click', function(){
+    state.q = ''; state.gate = '';
+    qInput.value = '';
+    document.querySelectorAll('[data-gate]').forEach(function(x){ x.classList.toggle('active', x.getAttribute('data-gate')===''); });
+    render();
+  });
+
+  function matchSub(sub, q){
+    if (!q) return true;
+    if (sub.name.indexOf(q) >= 0) return true;
+    if (sub.code.indexOf(q) >= 0) return true;
+    return sub.majors.some(function(m){ return m.indexOf(q) >= 0; });
+  }
+
+  function render(){
+    var q = state.q;
+    var html = '';
+    var total = 0;
+    P.gates.forEach(function(g){
+      if (state.gate && g.id !== state.gate) return;
+      var subs = g.subs.filter(function(s){ return matchSub(s, q); });
+      if (!subs.length) return;
+      total += subs.length;
+      html += '<div class="major-gate">'
+        + '<div class="mg-head"><span class="mg-icon">' + g.icon + '</span>'
+        + '<b>' + g.name + '</b><span class="mg-code">' + g.id + '</span>'
+        + '<span class="mg-n">' + subs.length + ' 个专业类</span></div>'
+        + '<div class="pc-grid">' + subs.map(function(s){
+            var n = siteCount[s.code] || 0;
+            var show = s.majors.slice(0, 6).join('、') + (s.majors.length > 6 ? ' 等 ' + s.majors.length + ' 个专业' : '');
+            return '<a class="pc-card' + (n ? ' has' : '') + '" href="library.html?q=' + encodeURIComponent(s.name) + '">'
+              + '<div class="pc-head"><span class="pc-code">' + s.code + '</span>'
+              + '<span class="pc-name">' + s.name + '</span>'
+              + (n ? '<span class="pc-site">站内 ' + n + ' 条</span>' : '') + '</div>'
+              + '<div class="pc-majors">' + show + '</div>'
+              + '</a>';
+          }).join('') + '</div></div>';
+    });
+
+    document.getElementById('mCount').textContent = '共 ' + total + ' 个专业类';
+    document.getElementById('majorList').innerHTML = html || '<div class="empty-state">没有匹配的专业类，换个词试试</div>';
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

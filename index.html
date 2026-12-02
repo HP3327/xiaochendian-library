@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小沉淀资料库 · 大学生资料检索</title>
+<link rel="stylesheet" href="assets/style.css?v=20261202i">
+</head>
+<body data-page="home">
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-mark">📚</span>
+      <span class="brand-text">
+        <strong>小沉淀资料库</strong>
+        <small>大学生资料检索文库</small>
+      </span>
+    </a>
+    <nav class="nav">
+      <a href="index.html" data-page="home">首页</a>
+      <a href="library.html" data-page="library">资料库</a>
+      <a href="majors.html" data-page="majors">专业</a>
+      <a href="about.html" data-page="about">关于</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-eyebrow">考研 · 四六级 · 考公 · 法考 · 语言 · 艺术 · 公安</div>
+    <h1 class="hero-title">把这一学期要用的资料，一次找齐</h1>
+    <form class="search-box" id="searchForm">
+      <input type="text" id="searchInput" placeholder="搜资料：四级真题、肖八、作品集、公安联考…" autocomplete="off">
+      <button type="submit">搜索</button>
+    </form>
+    <div class="hero-quick">
+      <a href="library.html?q=四级真题">四级真题</a>
+      <a href="library.html?q=肖八">肖八</a>
+      <a href="library.html?q=法考">法考主观题</a>
+      <a href="library.html?q=作品集">作品集</a>
+      <a href="library.html?q=公安">公安联考</a>
+      <a href="library.html?q=专八">专八</a>
+    </div>
+  </div>
+</section>
+
+<main class="wrap">
+
+  <!-- 考试日历：月历 + 节点清单合并在一起 -->
+  <section class="section" id="calendar">
+    <div class="sec-head">
+      <h2 class="section-title">考试日历</h2>
+      <a class="sec-link" href="library.html">进资料库 →</a>
+    </div>
+    <div class="cal-card">
+      <div class="cal-toolbar">
+        <button class="btn" id="homePrev">← 上月</button>
+        <div class="cal-title" id="homeCalTitle"></div>
+        <button class="btn" id="homeNext">下月 →</button>
+        <button class="btn grow" id="homeToday">回到本月</button>
+      </div>
+      <div class="month-scroll"><div class="month-grid" id="homeMonthGrid"></div></div>
+      <div class="day-panel" id="homeDayPanel" style="display:none"></div>
+    </div>
+
+    <details class="exam-details">
+      <summary class="exam-summary">全部考试节点 <span id="examCount">—</span> 条 ▾</summary>
+      <div class="exam-detail-body">
+        <div class="filters">
+          <div class="filter-row">
+            <div class="filter-label">档位</div>
+            <div class="chips" id="examLevelChips"></div>
+          </div>
+          <div class="filter-row">
+            <div class="filter-label">类别</div>
+            <div class="chips" id="examCatChips"></div>
+          </div>
+        </div>
+        <div class="exam-list" id="examList" style="margin-top:12px"></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- 分类 -->
+  <section class="section">
+    <div class="sec-head">
+      <h2 class="section-title">按分类浏览</h2>
+      <a class="sec-link" href="library.html">全部资料 →</a>
+    </div>
+    <div class="cat-grid cat-grid-lg" id="catGridMain"></div>
+    <div class="cat-more">
+      <a class="chip accent" href="majors.html">🎓 专业大类 · 93 个专业类 →</a>
+      <span class="cat-more-label">其他分类</span>
+      <span class="chips" id="catGridMore"></span>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  资料来源于网络整理，如有侵权请联系我删除 · 更新于 <span id="updateDate"></span>
+</footer>
+
+<script src="data/data.js?v=20261202i"></script>
+<script src="assets/app.js?v=20261202i"></script>
+<script>
+(function(){
+  var lvClass = {'官方确定':'ok','待核验':'warn','我的推断':'guess'};
+
+  // 首页月历
+  createMonthCalendar({
+    grid: document.getElementById('homeMonthGrid'),
+    panel: document.getElementById('homeDayPanel'),
+    title: document.getElementById('homeCalTitle'),
+    prevBtn: document.getElementById('homePrev'),
+    nextBtn: document.getElementById('homeNext'),
+    todayBtn: document.getElementById('homeToday'),
+    maxLabels: 3
+  });
+
+  /* ---------- 节点清单（与月历合并） ---------- */
+  var examState = { level:'', cat:'' };
+  var examLevels = ['全部','官方确定','待核验','我的推断'];
+  var examCats = ['全部'].concat((function(){
+    var s = {}; (SITE_DATA.examDates||[]).forEach(function(x){ s[x.cat] = 1; }); return Object.keys(s);
+  })());
+  function chips(type, arr, cur){
+    return arr.map(function(v){
+      var val = v === '全部' ? '' : v;
+      return '<span class="chip' + (cur===val?' active':'') + '" data-et="' + type + '" data-val="' + v + '">' + v + '</span>';
+    }).join('');
+  }
+  document.getElementById('examLevelChips').innerHTML = chips('level', examLevels, examState.level);
+  document.getElementById('examCatChips').innerHTML = chips('cat', examCats, examState.cat);
+  document.querySelectorAll('[data-et]').forEach(function(el){
+    el.addEventListener('click', function(){
+      var t = el.getAttribute('data-et');
+      examState[t] = el.getAttribute('data-val') === '全部' ? '' : el.getAttribute('data-val');
+      document.querySelectorAll('[data-et="'+t+'"]').forEach(function(c){ c.classList.remove('active'); });
+      el.classList.add('active');
+      renderExams();
+    });
+  });
+
+  function renderExams(){
+    var rows = (SITE_DATA.examDates||[]).slice()
+      .sort(function(a,b){ return a.sort.localeCompare(b.sort); })
+      .filter(function(x){
+        return (!examState.level || x.level === examState.level) && (!examState.cat || x.cat === examState.cat);
+      });
+    document.getElementById('examCount').textContent = rows.length;
+    var groups = {};
+    rows.forEach(function(x){ var m = x.sort.slice(0,7); (groups[m] = groups[m] || []).push(x); });
+    var html = Object.keys(groups).sort().map(function(m){
+      var label = m.split('-')[0] + ' 年 ' + parseInt(m.split('-')[1],10) + ' 月';
+      var body = groups[m].map(function(x){
+        return '<div class="exam-row"><div class="exam-date">' + x.date + '</div>'
+          + '<div class="exam-body"><div class="exam-name">' + x.name + '</div>'
+          + '<div class="exam-tags"><span class="tag">' + x.cat + '</span>'
+          + '<span class="level ' + (lvClass[x.level]||'guess') + '">' + x.level + '</span></div>'
+          + '<div class="exam-note">' + (x.note||'') + '</div>'
+          + '<div class="exam-verify">核验：' + (x.verify||'—') + '</div>'
+          + '<a class="btn mini primary" href="library.html?q=' + encodeURIComponent(x.name) + '">找资料</a>'
+          + '</div></div>';
+      }).join('');
+      return '<div class="exam-month"><div class="exam-month-title">' + label + '</div>' + body + '</div>';
+    }).join('');
+    document.getElementById('examList').innerHTML = html || '<div class="empty-state">没有匹配的考试节点</div>';
+  }
+  renderExams();
+
+  /* ---------- 分类 ---------- */
+  var MAIN_CATS = ['kaoyan','cet','civil','fakao','lang','art','police'];
+  function catCard(c, big){
+    var count = SITE_DATA.items.filter(function(i){ return i.category === c.id; }).length;
+    return '<a class="cat-card' + (big ? ' big' : '') + '" href="library.html?cat=' + c.id + '">'
+      + '<span class="cat-icon">' + c.icon + '</span>'
+      + '<div class="cat-name">' + c.name + '</div>'
+      + '<div class="cat-count">' + count + ' 条</div></a>';
+  }
+  var mainList = MAIN_CATS.map(function(id){
+    return SITE_DATA.categories.find(function(c){ return c.id === id; });
+  }).filter(Boolean);
+  document.getElementById('catGridMain').innerHTML = mainList.map(function(c){ return catCard(c, true); }).join('');
+  var otherList = SITE_DATA.categories.filter(function(c){ return MAIN_CATS.indexOf(c.id) < 0; });
+  document.getElementById('catGridMore').innerHTML = otherList.map(function(c){
+    var count = SITE_DATA.items.filter(function(i){ return i.category === c.id; }).length;
+    return '<a class="chip" href="library.html?cat=' + c.id + '">' + c.icon + ' ' + c.name + ' · ' + count + '</a>';
+  }).join('');
+
+  document.getElementById('updateDate').textContent = SITE_DATA.meta.updated;
+
+  document.getElementById('searchForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var q = document.getElementById('searchInput').value.trim();
+    location.href = 'library.html' + (q ? '?q=' + encodeURIComponent(q) : '');
+  });
+})();
+</script>
+</body>
+</html>
