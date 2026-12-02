@@ -246,7 +246,7 @@
 
   /* ---------- 状态 ---------- */
   var state = {
-    view: 'month', y: TODAY.getFullYear(), m: TODAY.getMonth() + 1,
+    view: isMobile() ? 'agenda' : 'month', y: TODAY.getFullYear(), m: TODAY.getMonth() + 1,
     types: {},          // 空 = 全部；否则 { exam:1, ... }
     agendaDays: 30,
     openDay: null,      // 当前展开的当日面板
@@ -833,9 +833,9 @@
 
   /* ---------- 初始化 ---------- */
   renderFilters();
-  /* 默认视图：桌面月视图。移动端也默认月视图——老板本轮要求格子里写清「什么考试」，
-     手机首屏直接给月视图才能第一眼看到；议程一键可切。这是我的判断，可随时改回。 */
-  setView('month');
+  /* 默认视图（老板 2026-12-02 定）：≤860px 手机/平板直接上议程视图，桌面仍为月视图。
+     议程按时间顺序平铺，手机上不必横向滑月历就能一眼看到「接下来什么考试」。 */
+  setView(state.view);
 
   /* 从资料库「相关节点」跳回时定位：index.html?focus=<eventId> */
   try {
@@ -845,11 +845,24 @@
       if (hit) {
         var p = hit.date.split('-');
         state.y = +p[0]; state.m = +p[1]; state.openDay = null;
-        setView('month');
-        showDay(+p[2], true);
-        pulseDay(hit.date);
-        var cell = grid.querySelector('.cal-cell[data-key="' + hit.date + '"]');
-        if (cell && cell.scrollIntoView) cell.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (state.view === 'agenda') {
+          /* 手机默认议程：把展示窗口扩到该事件所在范围，滚动并高亮对应卡片 */
+          var ahead = diffDays(parseISO(hit.date), TODAY);
+          if (ahead > state.agendaDays) state.agendaDays = Math.min(365, Math.ceil((ahead + 1) / 30) * 30);
+          setView('agenda');
+          var title = agendaWrap ? agendaWrap.querySelector('.ag-title[data-detail="' + focus + '"]') : null;
+          var item = title ? title.closest('.ag-item') : null;
+          if (item) {
+            item.classList.add('ag-focus');
+            if (item.scrollIntoView) item.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        } else {
+          setView('month');
+          showDay(+p[2], true);
+          pulseDay(hit.date);
+          var cell = grid.querySelector('.cal-cell[data-key="' + hit.date + '"]');
+          if (cell && cell.scrollIntoView) cell.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       }
     }
   } catch (err) { /* 无 URLSearchParams 支持时静默跳过 */ }
