@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>小沉淀资料库 · 大学生资料检索</title>
-<link rel="stylesheet" href="assets/style.css?v=20261202n">
+<link rel="stylesheet" href="assets/style.css?v=20261202p">
 </head>
 <body data-page="home">
 
@@ -45,22 +45,32 @@
 
 <main class="wrap">
 
-  <!-- 考试日历：月 / 议程 / 倒计时三视图 + 全年节点清单 -->
+  <!-- 考试日历：一页三合（焦点倒计时 / 月历定位器 / 议程主体），同屏联动 + 全年节点清单 -->
   <section class="section" id="calendar">
     <div class="sec-head cal-sec-head">
       <h2 class="section-title">考试日历</h2>
-      <div class="cal-views" id="calViews" role="group" aria-label="日历视图切换">
-        <button type="button" class="cv-btn active" data-view="month" aria-pressed="true">月</button>
-        <button type="button" class="cv-btn" data-view="agenda" aria-pressed="false">议程</button>
-        <button type="button" class="cv-btn" data-view="countdown" aria-pressed="false">倒计时</button>
+      <div class="cal-views" id="calViews" role="group" aria-label="日历区块快速跳转">
+        <button type="button" class="cv-btn" data-view="countdown">⏱ 焦点</button>
+        <button type="button" class="cv-btn" data-view="month">▦ 月历</button>
+        <button type="button" class="cv-btn" data-view="agenda">☰ 议程</button>
       </div>
     </div>
 
     <div class="cal-filters" id="calFilters"></div>
     <div class="cal-today-tip" id="calTodayTip" style="display:none"></div>
 
-    <div id="calMonthWrap">
+    <!-- 1 / 3：焦点条 —— 倒计时常驻，不再是需要切换的视图 -->
+    <div id="calCountdownWrap" class="cal-block">
+      <div class="cal-card focus-card">
+        <div class="cal-block-label">⏱ 最近的节点 <span class="cal-block-hint">点任一节点，下面两块会一起定位</span></div>
+        <div id="countdownList"></div>
+      </div>
+    </div>
+
+    <!-- 2 / 3：月历 —— 降级为定位器，桌面整月、手机默认紧凑周条 -->
+    <div id="calMonthWrap" class="cal-block">
       <div class="cal-card">
+        <div class="cal-block-label">▦ 日期分布 <span class="cal-block-hint">格子里写清是什么考试</span></div>
         <div class="cal-toolbar">
           <button class="btn" id="calPrev">← 上月</button>
           <div class="cal-title" id="calTitle"></div>
@@ -68,7 +78,16 @@
           <button class="btn grow" id="calToday">回到今天</button>
           <button class="btn" id="calIcsBtn">导出本月 .ics</button>
         </div>
-        <div class="month-scroll">
+        <div class="ws-bar">
+          <span class="ws-nav" id="calWsNav">
+            <button class="btn" id="calWsPrev">‹ 上周</button>
+            <button class="btn" id="calWsToday">本周</button>
+            <button class="btn" id="calWsNext">下周 ›</button>
+          </span>
+          <button class="btn" id="calMonthToggle">展开整月 ▾</button>
+        </div>
+        <div class="ws-only" id="calWeekStrip"></div>
+        <div class="month-scroll" id="calMonthScroll">
           <div class="month-grid cal-grid-v2" id="calGrid" role="grid" aria-label="考试日历月视图"></div>
         </div>
         <div class="day-panel cal-panel-v2" id="calDayPanel" style="display:none"></div>
@@ -76,16 +95,14 @@
       </div>
     </div>
 
-    <div id="calAgendaWrap" style="display:none">
+    <!-- 3 / 3：议程 —— 时间顺序主体，每行带「还有 N 天」 -->
+    <div id="calAgendaWrap" class="cal-block">
       <div class="cal-card">
-        <div class="ag-top"><b>接下来会发生什么</b><span>按时间顺序，先看最近的</span></div>
+        <div class="cal-block-label">☰ 时间顺序 <span class="cal-block-hint">按先后平铺，先看最近的</span></div>
+        <div class="ag-top"><b>接下来会发生什么</b><span>按时间顺序</span></div>
         <div id="agendaList"></div>
         <button type="button" class="btn" id="agendaMore">加载更远（+30 天）</button>
       </div>
-    </div>
-
-    <div id="calCountdownWrap" style="display:none">
-      <div class="cal-card"><div id="countdownList"></div></div>
     </div>
 
     <div class="cal-event-detail" id="calEventDetail" style="display:none"></div>
@@ -136,15 +153,15 @@
   资料来源于网络整理，如有侵权请联系我删除 · 站点地址 <a href="https://hp3327.github.io/xiaochendian-library/" target="_blank" rel="noopener">https://hp3327.github.io/xiaochendian-library/</a> · 更新于 <span id="updateDate"></span>
 </footer>
 
-<script src="data/data.js?v=20261202n"></script>
-<script src="data/calendar.js?v=20261202n"></script>
-<script src="assets/app.js?v=20261202n"></script>
-<script src="assets/calendar.js?v=20261202n"></script>
+<script src="data/data.js?v=20261202p"></script>
+<script src="data/calendar.js?v=20261202p"></script>
+<script src="assets/app.js?v=20261202p"></script>
+<script src="assets/calendar.js?v=20261202p"></script>
 <script>
 (function(){
   var lvClass = {'官方确定':'ok','待核验':'warn','我的推断':'guess'};
 
-  /* 月/议程/倒计时由 assets/calendar.js 独立渲染（数据来自 data/calendar.js）；
+  /* 焦点 / 月历 / 议程由 assets/calendar.js 同屏渲染（数据来自 data/calendar.js）；
      旧 createMonthCalendar 保留在 app.js 里作兜底，不再在首页调用。 */
 
   /* ---------- 节点清单（全年关键节点，供筛选与空状态跳转） ---------- */

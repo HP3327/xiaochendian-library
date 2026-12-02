@@ -3,13 +3,14 @@
    数据来源：data/calendar.js（CALENDAR_EVENTS / CALENDAR_PATHS / CALENDAR_META）
    不修改 data/data.js 与 data/professionals.js 的任何条目。
 
-   阶段四完整版：
-     1) 月视图：格子内直接写「什么考试」的短名（形状仍保留，不只靠颜色）
-     2) 议程视图：未来 30 天起，分组「本周 / 下周 / 本月 / 更远」，可加载更远
-     3) 倒计时视图：关注机制（localStorage），无关注时给默认 3 个关键节点
-     4) 交互：类型筛选、事件详情态、键盘导航、移动端底部抽屉、今日提醒
-     5) 任务五/八：关注、倒计时、ICS 导出、数据健康检查
-     6) 任务九：日历内零变现，变现只在页脚前的非阻断提示条，不作前置动作
+   一页三合（2026-12-02 老板定）：
+     去掉「月 / 议程 / 倒计时」三个互斥 tab，改为同屏连续三块：
+       1) 焦点条（倒计时常驻）：1 个主角大字 + 2 个次节点，点任一节点三处一起定位
+       2) 月历定位器：格子内写「什么考试」；桌面整月，手机默认紧凑周条可展开
+       3) 议程主体：本周/下周/本月/更远分组，每行带「还有 N 天」并分级着色
+     共用同一份 85 条事件，focusOn() 统一联动：格子 / 周条 / 议程 / 焦点条选一次一起动。
+     保留：类型筛选、关注、详情、键盘、移动端抽屉、ICS 导出、资料库双向打通。
+     日历内零变现；变现只在页脚前的非阻断提示条，不作前置动作。
    ============================================================ */
 (function () {
   'use strict';
@@ -246,13 +247,19 @@
 
   /* ---------- 状态 ---------- */
   var state = {
-    view: isMobile() ? 'agenda' : 'month', y: TODAY.getFullYear(), m: TODAY.getMonth() + 1,
+    section: 'countdown',       // 当前锚点区块（只用于滚动定位，不再控制显示）
+    y: TODAY.getFullYear(), m: TODAY.getMonth() + 1,
     types: {},          // 空 = 全部；否则 { exam:1, ... }
     agendaDays: 30,
     openDay: null,      // 当前展开的当日面板
     detailEv: null,     // 当前事件详情
     detailTrigger: null,
-    drawerTrigger: null
+    drawerTrigger: null,
+    focusId: null,      // 联动焦点事件（焦点条主角）
+    focusDate: null,    // 联动焦点日期
+    monthExpanded: !isMobile(), // 桌面整月；手机默认紧凑周条
+    monthTouched: false,        // 手动展开/收起后不再随窗口尺寸自动切
+    weekAnchor: TODAY_KEY       // 手机周条锚定的那一周
   };
   function typeMatch(ev) {
     var ks = Object.keys(state.types);
@@ -274,6 +281,10 @@
   var detailEl   = document.getElementById('calEventDetail');
   var drawer     = document.getElementById('calDrawer');
   var drawerBody = document.getElementById('calDrawerBody');
+  var monthScroll = document.getElementById('calMonthScroll');
+  var weekStrip   = document.getElementById('calWeekStrip');
+  var weekNav     = document.getElementById('calWsNav');
+  var monthToggle = document.getElementById('calMonthToggle');
   if (!grid || !panel || !titleEl || !views) return;
 
   /* ---------- 事件标记 / 面板条目 ---------- */
@@ -409,13 +420,7 @@
     setTimeout(function () { cell.classList.remove('pulse'); }, 1600);
   }
   function jumpTo(dateStr) {
-    var p = dateStr.split('-');
-    var y = +p[0], m = +p[1];
-    if (y !== state.y || m !== state.m) {
-      state.y = y; state.m = m; state.openDay = null;
-      setView('month');
-    }
-    pulseDay(dateStr);
+    focusOn(dateStr, null, { quiet: true, scrollAgenda: true, scrollSection: 'month' });
   }
 
   /* ---------- 议程视图（2.1B / 7.2） ---------- */
@@ -433,11 +438,18 @@
   function agendaCountdown(ev) {
     return countdownText(ev).replace('距结束 ', '剩 ').replace('还有 ', '').replace(' 天', '天');
   }
+  /* 一页三合：倒计时按紧迫度分级着色（>7 天灰 / 末周橙 / 今天或已开考赤陶） */
+  function countdownClass(ev) {
+    var d = diffDays(parseISO(ev.date), TODAY);
+    if (d <= 0) return 'cd-now';
+    if (d <= 7) return 'cd-soon';
+    return 'cd-far';
+  }
   function agendaItemHTML(ev) {
     var st = deriveStatus(ev);
     var lib = libraryURL(ev);
     return '<div class="ag-item' + dimClass(ev) + '">'
-      + '<div class="ag-date"><b>' + esc(ev.date.slice(5).replace('-', '/')) + '</b><span>' + agendaCountdown(ev) + '</span></div>'
+      + '<div class="ag-date"><b>' + esc(ev.date.slice(5).replace('-', '/')) + '</b><span class="' + countdownClass(ev) + '">' + agendaCountdown(ev) + '</span></div>'
       + '<div class="ag-main">'
       +   '<div class="ag-head"><span class="cal-mark is-bare mk-' + (TYPE_MARK[ev.type] || 'dash') + '"><i class="mk-shape" aria-hidden="true"></i></span>'
       +     '<button type="button" class="ag-title" data-detail="' + esc(ev.id) + '">' + esc(ev.fullTitle || ev.title) + '</button>'
@@ -491,9 +503,10 @@
     }
   }
 
-  /* ---------- 倒计时视图（2.1C / 5.2） ---------- */
+  /* ---------- 一页三合 · 焦点条（倒计时常驻：1 主角 + 2 次节点） ---------- */
   function renderCountdown() {
-    if (!countWrap) return;
+    var listEl = document.getElementById('countdownList');
+    if (!listEl) return;
     var followed = getFollowed().map(byId).filter(Boolean);
     var list, emptyMsg, isDefault = false;
     if (followed.length) {
@@ -505,8 +518,7 @@
     } else {
       isDefault = true;
       /* 默认给「最近 3 个关键节点」：只取还没开始/报名中/即将截止的节点，
-         优先大考试，按日期升序；不足 3 个用最近的普通事件补足。
-         不把「进行中」的区间事件或明年秋天的大考试混进默认倒计时。 */
+         优先大考试，按日期升序；不足 3 个用最近的普通事件补足。 */
       var KEY_RE = /考研初试|四六级笔试|考研国家线|考研初试成绩公布|法考客观题|法考主观题|多省联考笔试|英语专业八级|英语专业四级|国考笔试成绩查询|JLPT 日本语能力测试|教资笔试/;
       var pool = EVENTS.filter(function (ev) {
         var st = deriveStatus(ev);
@@ -522,30 +534,52 @@
       }
       emptyMsg = '暂无可显示的倒计时。';
     }
+    /* 联动：把当前选中的事件置顶为主角（不在列表里就插进来） */
+    if (state.focusId) {
+      var f = byId(state.focusId);
+      if (f && deriveStatus(f) !== 'ended') {
+        var at = list.indexOf(f);
+        if (at > 0) list.splice(at, 1);
+        if (at !== 0) list.unshift(f);
+      }
+    }
+    list = list.slice(0, 3);
     var head = '<div class="cd-head">'
       + (isDefault
-        ? '还没关注任何节点，先给你看最近 3 个全站关键节点。关注你关心的考试，这里会只显示你的倒计时。'
+        ? '还没关注节点，先看最近 3 个关键节点；关注后这里只显示你的倒计时。'
         : '已关注 ' + followed.length + ' 个节点，下面只显示还没结束的。')
       + '</div>';
-    var cards = list.length ? list.map(function (ev) {
-      var st = deriveStatus(ev), lib = libraryURL(ev), big = countdownBig(ev);
-      var unit = /^\d+$/.test(big) ? '<small>天</small>' : '';
-      return '<div class="cd-card">'
-        + '<div class="cd-num">' + big + unit + '</div>'
-        + '<div class="cd-main">'
-        +   '<div class="cd-name">' + esc(ev.fullTitle || ev.title) + '</div>'
-        +   '<div class="cd-meta"><span>' + esc(ev.date) + (ev.endDate ? ' — ' + esc(ev.endDate) : '') + '</span>'
-        +     '<span class="dp-badge st-' + st + '">' + statusLabel(ev, st) + '</span>'
-        +     '<span class="conf conf-' + ev.confidence + '">' + CONF_LABEL[ev.confidence] + '</span></div>'
-        +   '<div class="cd-note">' + esc(ev.note) + '</div>'
-        +   '<div class="cd-act">'
-        +     (lib ? '<a class="btn mini primary" href="' + esc(lib) + '">查看资料 →</a>' : '')
-        +     followBtn(ev)
-        +     '<button type="button" class="btn mini" data-detail="' + esc(ev.id) + '">详情</button>'
-        +   '</div>'
-        + '</div></div>';
-    }).join('') : '<div class="empty-state">' + emptyMsg + '</div>';
-    document.getElementById('countdownList').innerHTML = head + cards
+    var cards;
+    if (!list.length) {
+      cards = '<div class="empty-state">' + emptyMsg + '</div>';
+    } else {
+      cards = '<div class="cd-focus">' + list.map(function (ev, i) {
+        var st = deriveStatus(ev), lib = libraryURL(ev), big = countdownBig(ev);
+        var unit = /^\d+$/.test(big) ? '<small>天</small>' : '';
+        if (i === 0) {
+          return '<div class="cd-card lead">'
+            + '<div class="cd-num">' + big + unit + '</div>'
+            + '<div class="cd-main">'
+            +   '<div class="cd-name">' + esc(ev.fullTitle || ev.title) + '</div>'
+            +   '<div class="cd-meta"><span>' + esc(ev.date) + (ev.endDate ? ' — ' + esc(ev.endDate) : '') + '</span>'
+            +     '<span class="dp-badge st-' + st + '">' + statusLabel(ev, st) + '</span>'
+            +     '<span class="conf conf-' + ev.confidence + '">' + CONF_LABEL[ev.confidence] + '</span></div>'
+            +   '<div class="cd-note">' + esc(ev.note) + '</div>'
+            +   '<div class="cd-act">'
+            +     (lib ? '<a class="btn mini primary" href="' + esc(lib) + '">查看资料 →</a>' : '')
+            +     followBtn(ev)
+            +     '<button type="button" class="btn mini" data-detail="' + esc(ev.id) + '">详情</button>'
+            +   '</div>'
+            + '</div></div>';
+        }
+        return '<button type="button" class="cd-card side" data-cdfocus="' + esc(ev.id) + '">'
+          + '<div class="cd-num">' + big + unit + '</div>'
+          + '<div class="cd-name">' + esc(ev.fullTitle || ev.title) + '</div>'
+          + '<div class="cd-go">点这里，三块一起定位 →</div>'
+          + '</button>';
+      }).join('') + '</div>';
+    }
+    listEl.innerHTML = head + cards
       + '<div class="cd-disclaimer">倒计时数据仅供参考，最终日期以官方公告为准。</div>';
   }
 
@@ -640,30 +674,149 @@
       + '<button type="button" class="ct-close" id="calTipClose" aria-label="关闭今日提醒">×</button>';
   }
 
-  /* ---------- 视图切换 ---------- */
-  function setView(v) {
-    state.view = v;
-    views.querySelectorAll('.cv-btn').forEach(function (x) {
-      x.classList.toggle('active', x.getAttribute('data-view') === v);
-      x.setAttribute('aria-pressed', x.getAttribute('data-view') === v ? 'true' : 'false');
+  /* ============================================================
+     一页三合 · 统一联动
+     focusOn(dateStr, evId, opts)：给一个日期或事件，三处一起动
+       月历格子 / 手机周条 → is-linked + pulse；当日面板或抽屉 → showDay
+       议程 → 扩窗口 + ag-focus 高亮 + 按需滚动；焦点条 → 该事件置顶为主角
+     ============================================================ */
+  function firstEventOn(key) {
+    var seen = {}, out = [];
+    (BY_DATE[key] || []).forEach(function (o) {
+      /* 区间延续（band）不算「这天的节点」：点 12/12 应该联动到四六级笔试，
+         而不是当天仍在进行的准考证打印窗口。当日面板仍会列出 band 事件。 */
+      if (o.role === 'band') return;
+      if (!seen[o.ev.id]) { seen[o.ev.id] = 1; out.push(o.ev); }
     });
-    if (monthWrap)  monthWrap.style.display  = v === 'month' ? '' : 'none';
-    if (agendaWrap) agendaWrap.style.display = v === 'agenda' ? '' : 'none';
-    if (countWrap)  countWrap.style.display  = v === 'countdown' ? '' : 'none';
-    if (v === 'month') renderMonth(state.openDay != null);
-    if (v === 'agenda') renderAgenda();
-    if (v === 'countdown') renderCountdown();
-    renderTodayTip();
+    out.sort(sortByStatus);
+    return out[0] || null;
   }
+  function ensureAgendaWindow(dateStr) {
+    var ahead = diffDays(parseISO(dateStr), TODAY);
+    if (ahead > state.agendaDays) state.agendaDays = Math.min(365, Math.ceil((ahead + 1) / 30) * 30);
+  }
+  function markLinkedDay(key) {
+    if (!grid) return;
+    var old = grid.querySelectorAll('.cal-cell.is-linked');
+    for (var i = 0; i < old.length; i++) old[i].classList.remove('is-linked');
+    var c = grid.querySelector('.cal-cell[data-key="' + key + '"]');
+    if (c && c.classList) c.classList.add('is-linked');
+  }
+  function highlightAgenda(evId, doScroll) {
+    if (!agendaWrap) return;
+    var old = agendaWrap.querySelectorAll('.ag-item.ag-focus');
+    for (var i = 0; i < old.length; i++) old[i].classList.remove('ag-focus');
+    if (!evId) return;
+    var titles = agendaWrap.querySelectorAll('.ag-title[data-detail]');
+    var target = null;
+    for (var j = 0; j < titles.length; j++) {
+      if (titles[j].getAttribute('data-detail') === evId && titles[j].closest) {
+        target = titles[j].closest('.ag-item'); break;
+      }
+    }
+    if (!target) return;
+    target.classList.add('ag-focus');
+    if (doScroll && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function renderWeekStrip() {
+    if (!weekStrip) return;
+    var anchor = parseISO(state.weekAnchor);
+    var dow = (anchor.getDay() + 6) % 7;                 // 0 = 周一
+    var monday = new Date(anchor); monday.setDate(anchor.getDate() - dow);
+    var html = '';
+    for (var i = 0; i < 7; i++) {
+      var dt = new Date(monday); dt.setDate(monday.getDate() + i);
+      var key = dateKey(dt);
+      var seen = {}, names = [];
+      (BY_DATE[key] || []).forEach(function (o) {
+        if (o.role === 'mark' && !seen[o.ev.id]) { seen[o.ev.id] = 1; names.push(o.ev); }
+      });
+      names.sort(function (a, b) { return markRank(b) - markRank(a) || a.date.localeCompare(b.date); });
+      var shown = names.slice(0, 2), more = names.length - shown.length;
+      html += '<button type="button" class="ws-day'
+        + (key === TODAY_KEY ? ' is-today' : '') + (key === state.focusDate ? ' is-focus' : '') + '"'
+        + ' data-wsday="' + key + '">'
+        + '<span class="ws-w">' + WEEK[i] + '</span>'
+        + '<span class="ws-d">' + dt.getDate() + '</span>'
+        + '<span class="ws-marks">' + shown.map(function (ev) {
+            return '<i class="ws-chip">' + esc(shortTitle(ev)) + '</i>';
+          }).join('')
+        + (more > 0 ? '<span class="ws-more">+' + more + '</span>' : '') + '</span>'
+        + '</button>';
+    }
+    weekStrip.innerHTML = html;
+  }
+  function shiftWeek(n) {
+    var a = parseISO(state.weekAnchor); a.setDate(a.getDate() + n);
+    state.weekAnchor = dateKey(a); renderWeekStrip();
+  }
+  function syncWeekStrip(key) { state.weekAnchor = key; renderWeekStrip(); }
+  function applyMonthMode() {
+    var expanded = state.monthExpanded;
+    if (monthScroll) monthScroll.style.display = expanded ? '' : 'none';
+    if (weekStrip)   weekStrip.style.display   = expanded ? 'none' : '';
+    if (weekNav)     weekNav.style.display     = expanded ? 'none' : '';
+    if (monthToggle) {
+      monthToggle.textContent = expanded ? '收起为周条 ▴' : '展开整月 ▾';
+      monthToggle.style.display = isMobile() ? '' : 'none';
+    }
+    var wsBar = document.querySelector('.ws-bar');
+    if (wsBar) wsBar.style.display = isMobile() ? '' : 'none';
+  }
+  function scrollToSection(sec) {
+    var map = { month: monthWrap, agenda: agendaWrap, countdown: countWrap };
+    var el = map[sec];
+    if (!el) return;
+    if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (el.classList && el.classList.add) {
+      el.classList.add('sec-flash');
+      setTimeout(function () { el.classList.remove('sec-flash'); }, 1300);
+    }
+  }
+  function focusOn(dateStr, evId, opts) {
+    opts = opts || {};
+    var ev = evId ? byId(evId) : null;
+    var key = dateStr || (ev && ev.date);
+    if (!key) return;
+    if (!ev) ev = firstEventOn(key);
+    state.focusId = ev ? ev.id : null;
+    state.focusDate = key;
+    var p = key.split('-');
+    if (+p[0] !== state.y || +p[1] !== state.m) { state.y = +p[0]; state.m = +p[1]; state.openDay = null; }
+    renderMonth(true);
+    markLinkedDay(key);
+    pulseDay(key);
+    var pm = opts.panel || 'show';
+    if (pm === 'show') showDay(+p[2], !!opts.quiet, opts.trigger);
+    else if (pm === 'hide' && panel) { panel.style.display = 'none'; state.openDay = null; }
+    if (ev) ensureAgendaWindow(ev.date);
+    if (!opts.keepAgendaDOM) renderAgenda();
+    if (ev) highlightAgenda(ev.id, !!opts.scrollAgenda);
+    if (isMobile() && !state.monthExpanded) syncWeekStrip(key);
+    renderCountdown();
+    if (opts.scrollSection) scrollToSection(opts.scrollSection);
+  }
+
+  /* ---------- 区块锚点跳转 / 同屏全量刷新 ---------- */
+  /* 三个区块始终同屏：这里只做「跳到该区块 + 刷新数据」，不再隐藏彼此 */
+  function setView(v) {
+    if (v) state.section = v;
+    refresh();
+    if (v) scrollToSection(v);
+  }
+  /* 筛选 / 关注等任何状态变化三块一起更新，联动焦点不丢 */
   function refresh() {
     renderFilters();
-    if (state.view === 'month') {
-      renderMonth(state.openDay != null);
-      if (state.openDay != null) showDay(state.openDay, true);
-    } else if (state.view === 'agenda') renderAgenda();
-    else renderCountdown();
+    renderMonth(state.openDay != null);
+    if (state.openDay != null && !isMobile()) showDay(state.openDay, true);
+    renderAgenda();
+    renderCountdown();
     if (state.detailEv) renderDetail();
+    applyMonthMode();
+    renderWeekStrip();
     renderTodayTip();
+    if (state.focusDate) markLinkedDay(state.focusDate);
+    if (state.focusId) highlightAgenda(state.focusId, false);
   }
 
   /* ---------- ICS 导出（5.4，原生 Blob，无依赖） ---------- */
@@ -709,7 +862,11 @@
   /* ---------- 事件绑定 ---------- */
   grid.addEventListener('click', function (e) {
     var cell = e.target.closest('.cal-cell[data-day]');
-    if (cell) showDay(parseInt(cell.getAttribute('data-day'), 10), false, cell);
+    if (!cell) return;
+    var d = parseInt(cell.getAttribute('data-day'), 10);
+    /* 兜底：拿不到 data-key 时用当前年月拼出日期 */
+    var key = cell.getAttribute('data-key') || iso(state.y, state.m, d);
+    focusOn(key, null, { quiet: true, scrollAgenda: true, trigger: cell });
   });
   grid.addEventListener('keydown', function (e) {
     var cell = e.target.closest('.cal-cell[data-day]');
@@ -728,7 +885,9 @@
     }
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      showDay(parseInt(cell.getAttribute('data-day'), 10), false, cell);
+      var d2 = parseInt(cell.getAttribute('data-day'), 10);
+      var key2 = cell.getAttribute('data-key') || iso(state.y, state.m, d2);
+      focusOn(key2, null, { quiet: true, scrollAgenda: true, trigger: cell });
     }
   });
   document.addEventListener('keydown', function (e) {
@@ -740,7 +899,28 @@
     var f = e.target.closest('[data-follow]');
     if (f) { e.preventDefault(); toggleFollow(f.getAttribute('data-follow')); refresh(); return; }
     var d = e.target.closest('[data-detail]');
-    if (d) { e.preventDefault(); var ev = byId(d.getAttribute('data-detail')); if (ev) openEventDetail(ev, d); return; }
+    if (d) {
+      e.preventDefault();
+      var ev = byId(d.getAttribute('data-detail'));
+      if (ev) {
+        openEventDetail(ev, d);
+        /* 点议程条目 / 焦点条主角：不重建议程 DOM，保住详情关闭后的焦点回退 */
+        focusOn(null, ev.id, { panel: 'keep', keepAgendaDOM: true });
+      }
+      return;
+    }
+    var cf = e.target.closest('[data-cdfocus]');
+    if (cf) {
+      e.preventDefault();
+      focusOn(null, cf.getAttribute('data-cdfocus'), { panel: 'hide', scrollSection: 'month' });
+      return;
+    }
+    var wsd = e.target.closest('[data-wsday]');
+    if (wsd) {
+      e.preventDefault();
+      focusOn(wsd.getAttribute('data-wsday'), null, { quiet: true, scrollAgenda: true, trigger: wsd });
+      return;
+    }
     if (e.target.closest('[data-close-detail]')) { e.preventDefault(); closeEventDetail(); return; }
     var ft = e.target.closest('[data-ft]');
     if (ft) {
@@ -773,21 +953,13 @@
     state.openDay = null; renderMonth(false);
   });
   if (todayBtn) todayBtn.addEventListener('click', function () {
-    var t = today0(); state.y = t.getFullYear(); state.m = t.getMonth() + 1;
-    state.openDay = null;
-    setView('month');
-    pulseDay(TODAY_KEY);
+    focusOn(dateKey(today0()), null, { quiet: true, scrollSection: 'month' });
   });
   if (summaryEl) summaryEl.addEventListener('click', function (e) {
     var a = e.target.closest('.cal-sum-link[data-jump]');
     if (!a) return;
     e.preventDefault();
     jumpTo(a.getAttribute('data-jump'));
-    var cell = grid.querySelector('.cal-cell[data-key="' + a.getAttribute('data-jump') + '"]');
-    if (cell) {
-      showDay(parseInt(cell.getAttribute('data-day'), 10), true);
-      if (cell.scrollIntoView) cell.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
   });
   var moreBtn = document.getElementById('agendaMore');
   if (moreBtn) moreBtn.addEventListener('click', function () {
@@ -801,6 +973,25 @@
     if (!b) return;
     setView(b.getAttribute('data-view'));
   });
+  /* 手机周条：上一周 / 本周 / 下一周 / 展开整月（点某天走 document 委托） */
+  var wsPrev = document.getElementById('calWsPrev');
+  var wsNext = document.getElementById('calWsNext');
+  var wsToday = document.getElementById('calWsToday');
+  if (wsPrev)  wsPrev.addEventListener('click', function () { shiftWeek(-7); });
+  if (wsNext)  wsNext.addEventListener('click', function () { shiftWeek(7); });
+  if (wsToday) wsToday.addEventListener('click', function () { syncWeekStrip(TODAY_KEY); });
+  if (monthToggle) monthToggle.addEventListener('click', function () {
+    state.monthExpanded = !state.monthExpanded;
+    state.monthTouched = true;
+    applyMonthMode();
+  });
+  if (window.addEventListener) {
+    window.addEventListener('resize', function () {
+      if (state.monthTouched) return;
+      var want = !isMobile();
+      if (want !== state.monthExpanded) { state.monthExpanded = want; applyMonthMode(); }
+    });
+  }
   /* 筛选 chips、关注、详情、抽屉均走 document 上的统一事件委托 */
 
   /* ---------- 数据健康检查（8.1，仅手动调用，不自动运行） ---------- */
@@ -831,39 +1022,17 @@
   window.CALENDAR_BY_PATH = BY_PATH;
   window.CALENDAR_EVENTS_BY_ID = byId;
 
-  /* ---------- 初始化 ---------- */
-  renderFilters();
-  /* 默认视图（老板 2026-12-02 定）：≤860px 手机/平板直接上议程视图，桌面仍为月视图。
-     议程按时间顺序平铺，手机上不必横向滑月历就能一眼看到「接下来什么考试」。 */
-  setView(state.view);
+  /* ---------- 初始化：一页三合，三块同屏一次渲染 ---------- */
+  applyMonthMode();
+  refresh();
 
-  /* 从资料库「相关节点」跳回时定位：index.html?focus=<eventId> */
+  /* 从资料库「相关节点」跳回：index.html?focus=<eventId>
+     三处一起定位；手机不弹抽屉，直接把议程滚到该事件并高亮。 */
   try {
     var focus = new URLSearchParams(location.search).get('focus');
     if (focus) {
       var hit = byId(focus);
-      if (hit) {
-        var p = hit.date.split('-');
-        state.y = +p[0]; state.m = +p[1]; state.openDay = null;
-        if (state.view === 'agenda') {
-          /* 手机默认议程：把展示窗口扩到该事件所在范围，滚动并高亮对应卡片 */
-          var ahead = diffDays(parseISO(hit.date), TODAY);
-          if (ahead > state.agendaDays) state.agendaDays = Math.min(365, Math.ceil((ahead + 1) / 30) * 30);
-          setView('agenda');
-          var title = agendaWrap ? agendaWrap.querySelector('.ag-title[data-detail="' + focus + '"]') : null;
-          var item = title ? title.closest('.ag-item') : null;
-          if (item) {
-            item.classList.add('ag-focus');
-            if (item.scrollIntoView) item.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
-        } else {
-          setView('month');
-          showDay(+p[2], true);
-          pulseDay(hit.date);
-          var cell = grid.querySelector('.cal-cell[data-key="' + hit.date + '"]');
-          if (cell && cell.scrollIntoView) cell.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }
+      if (hit) focusOn(hit.date, hit.id, { panel: 'keep', quiet: true, scrollAgenda: true });
     }
   } catch (err) { /* 无 URLSearchParams 支持时静默跳过 */ }
 })();
