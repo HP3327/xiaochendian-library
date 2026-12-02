@@ -3,6 +3,7 @@
    本文件不修改任何资料条目；日历与资料通过 paths 路径标识符关联。
 
    LAST_UPDATED: 2026-12-02
+   MAINTENANCE:  2026-12-02 补 12/01「四六级准考证打印开放」endDate 至 12/12（笔试当天）
    NEXT_REVIEW:  2027-01-05（检查 1 月报名窗口、考研出分是否有官方更新）
 
    DATA_SOURCES（按类别列出每个日期的时间来源，维护者逐条核对）：
@@ -66,7 +67,7 @@ var CALENDAR_PATHS = {
 
 /* 扁平事件数组。新增事件只需 push 一条，渲染逻辑无需改动。 */
 var CALENDAR_EVENTS = [
-  { id:'2026-12-01-registration-cet-print', date:'2026-12-01', title:'四六级准考证打印开放', type:'registration', status:'scheduled', paths:['cet'], audience:['大一','大二','大三','大四'], confidence:'official', source:'中国教育考试网 cet-bm.neea.edu.cn', officialUrl:'https://www.neea.edu.cn/', note:'今天起打印准考证，核对身份证、耳机与 2B 笔，电子版存手机备用。' },
+  { id:'2026-12-01-registration-cet-print', date:'2026-12-01', endDate:'2026-12-12', title:'四六级准考证打印开放', type:'registration', status:'scheduled', paths:['cet'], audience:['大一','大二','大三','大四'], confidence:'official', source:'中国教育考试网 cet-bm.neea.edu.cn', officialUrl:'https://www.neea.edu.cn/', note:'打印窗口开到 12/12 笔试当天，核对身份证、耳机与 2B 笔，电子版存手机备用。' },
   { id:'2026-12-01-exam-art-province', date:'2026-12-01', endDate:'2026-12-08', title:'艺术类省统考面试科目', type:'exam', status:'scheduled', paths:['art'], audience:['高三','大一'], confidence:'official', source:'山东省教育招生考试院等各省考试院', region:'各省不同', note:'山东 12/1—8、广西 12/4—11，先按本省公告确认自己那一档，别按邻省时间订行程。' },
   { id:'2026-12-01-exam-shengkao-zizhu', date:'2026-12-01', endDate:'2026-12-10', title:'自主命题省份省考笔试', type:'exam', status:'scheduled', paths:['civil'], audience:['大三','大四','研二','研三'], confidence:'estimated', source:'各省人事考试网', dateLabel:'2026-12 上旬', region:'各省不同', note:'江苏/浙江/广东/山东等自行命题省份按往年在 12 月上旬，今天查本省人事考试网公告，别套联考时间。' },
   { id:'2026-12-06-exam-jlpt', date:'2026-12-06', title:'JLPT 日本语能力测试（2026 第2次）', type:'exam', status:'scheduled', paths:['lang'], audience:['大一','大二','大三','大四'], confidence:'official', source:'JLPT 官网', note:'N1—N5 上午开考，确认考点是否只开 7 月或 12 月场，别跑错城市。' },
