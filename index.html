@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>小沉淀资料库 · 大学生资料检索</title>
-<link rel="stylesheet" href="assets/style.css?v=20261202p">
+<link rel="stylesheet" href="assets/style.css?v=20261203t1">
 </head>
 <body data-page="home">
 
@@ -32,61 +32,27 @@
       <input type="text" id="searchInput" placeholder="搜资料：四级真题、肖八、作品集、公安联考…" autocomplete="off">
       <button type="submit">搜索</button>
     </form>
-    <div class="hero-quick">
-      <a href="library.html?q=四级真题">四级真题</a>
-      <a href="library.html?q=肖八">肖八</a>
-      <a href="library.html?q=法考">法考主观题</a>
-      <a href="library.html?q=作品集">作品集</a>
-      <a href="library.html?q=公安">公安联考</a>
-      <a href="library.html?q=专八">专八</a>
-    </div>
+    <p class="hero-note">资料收集不易，平时打车外卖可以菜单栏日常红包领券，权当支持创作者</p>
   </div>
 </section>
 
 <main class="wrap">
 
-  <!-- 考试日历：一页三合（焦点倒计时 / 月历定位器 / 议程主体），同屏联动 + 全年节点清单 -->
+  <!-- 考试日历：只保留日期分布（整月），默认直接显示 -->
   <section class="section" id="calendar">
     <div class="sec-head cal-sec-head">
       <h2 class="section-title">考试日历</h2>
-      <div class="cal-views" id="calViews" role="group" aria-label="日历区块快速跳转">
-        <button type="button" class="cv-btn" data-view="countdown">⏱ 焦点</button>
-        <button type="button" class="cv-btn" data-view="month">▦ 月历</button>
-        <button type="button" class="cv-btn" data-view="agenda">☰ 议程</button>
-      </div>
     </div>
 
-    <div class="cal-filters" id="calFilters"></div>
-    <div class="cal-today-tip" id="calTodayTip" style="display:none"></div>
-
-    <!-- 1 / 3：焦点条 —— 倒计时常驻，不再是需要切换的视图 -->
-    <div id="calCountdownWrap" class="cal-block">
-      <div class="cal-card focus-card">
-        <div class="cal-block-label">⏱ 最近的节点 <span class="cal-block-hint">点任一节点，下面两块会一起定位</span></div>
-        <div id="countdownList"></div>
-      </div>
-    </div>
-
-    <!-- 2 / 3：月历 —— 降级为定位器，桌面整月、手机默认紧凑周条 -->
     <div id="calMonthWrap" class="cal-block">
       <div class="cal-card">
-        <div class="cal-block-label">▦ 日期分布 <span class="cal-block-hint">格子里写清是什么考试</span></div>
+        <div class="cal-block-label">日期分布</div>
         <div class="cal-toolbar">
-          <button class="btn" id="calPrev">← 上月</button>
-          <div class="cal-title" id="calTitle"></div>
-          <button class="btn" id="calNext">下月 →</button>
-          <button class="btn grow" id="calToday">回到今天</button>
-          <button class="btn" id="calIcsBtn">导出本月 .ics</button>
+          <label class="month-pick" for="calMonthPicker">
+            <span>选择月份</span>
+            <input type="month" id="calMonthPicker" aria-label="选择要查看的月份">
+          </label>
         </div>
-        <div class="ws-bar">
-          <span class="ws-nav" id="calWsNav">
-            <button class="btn" id="calWsPrev">‹ 上周</button>
-            <button class="btn" id="calWsToday">本周</button>
-            <button class="btn" id="calWsNext">下周 ›</button>
-          </span>
-          <button class="btn" id="calMonthToggle">展开整月 ▾</button>
-        </div>
-        <div class="ws-only" id="calWeekStrip"></div>
         <div class="month-scroll" id="calMonthScroll">
           <div class="month-grid cal-grid-v2" id="calGrid" role="grid" aria-label="考试日历月视图"></div>
         </div>
@@ -95,48 +61,8 @@
       </div>
     </div>
 
-    <!-- 3 / 3：议程 —— 时间顺序主体，每行带「还有 N 天」 -->
-    <div id="calAgendaWrap" class="cal-block">
-      <div class="cal-card">
-        <div class="cal-block-label">☰ 时间顺序 <span class="cal-block-hint">按先后平铺，先看最近的</span></div>
-        <div class="ag-top"><b>接下来会发生什么</b><span>按时间顺序</span></div>
-        <div id="agendaList"></div>
-        <button type="button" class="btn" id="agendaMore">加载更远（+30 天）</button>
-      </div>
-    </div>
-
     <div class="cal-event-detail" id="calEventDetail" style="display:none"></div>
 
-    <details class="exam-details">
-      <summary class="exam-summary">全部考试节点 <span id="examCount">—</span> 条 ▾</summary>
-      <div class="exam-detail-body">
-        <div class="filters">
-          <div class="filter-row">
-            <div class="filter-label">档位</div>
-            <div class="chips" id="examLevelChips"></div>
-          </div>
-          <div class="filter-row">
-            <div class="filter-label">类别</div>
-            <div class="chips" id="examCatChips"></div>
-          </div>
-        </div>
-        <div class="exam-list" id="examList" style="margin-top:12px"></div>
-      </div>
-    </details>
-  </section>
-
-  <!-- 分类 -->
-  <section class="section">
-    <div class="sec-head">
-      <h2 class="section-title">按分类浏览</h2>
-      <a class="sec-link" href="library.html">全部资料 →</a>
-    </div>
-    <div class="cat-grid cat-grid-lg" id="catGridMain"></div>
-    <div class="cat-more">
-      <a class="chip accent" href="majors.html">🎓 专业大类 · 93 个专业类 →</a>
-      <span class="cat-more-label">其他分类</span>
-      <span class="chips" id="catGridMore"></span>
-    </div>
   </section>
 
 </main>
@@ -153,87 +79,12 @@
   资料来源于网络整理，如有侵权请联系我删除 · 站点地址 <a href="https://hp3327.github.io/xiaochendian-library/" target="_blank" rel="noopener">https://hp3327.github.io/xiaochendian-library/</a> · 更新于 <span id="updateDate"></span>
 </footer>
 
-<script src="data/data.js?v=20261202p"></script>
-<script src="data/calendar.js?v=20261202p"></script>
-<script src="assets/app.js?v=20261202p"></script>
-<script src="assets/calendar.js?v=20261202p"></script>
+<script src="data/data.js?v=20261203t1"></script>
+<script src="data/calendar.js?v=20261203t1"></script>
+<script src="assets/app.js?v=20261203t1"></script>
+<script src="assets/calendar.js?v=20261203t1"></script>
 <script>
 (function(){
-  var lvClass = {'官方确定':'ok','待核验':'warn','我的推断':'guess'};
-
-  /* 焦点 / 月历 / 议程由 assets/calendar.js 同屏渲染（数据来自 data/calendar.js）；
-     旧 createMonthCalendar 保留在 app.js 里作兜底，不再在首页调用。 */
-
-  /* ---------- 节点清单（全年关键节点，供筛选与空状态跳转） ---------- */
-  var examState = { level:'', cat:'' };
-  var examLevels = ['全部','官方确定','待核验','我的推断'];
-  var examCats = ['全部'].concat((function(){
-    var s = {}; (SITE_DATA.examDates||[]).forEach(function(x){ s[x.cat] = 1; }); return Object.keys(s);
-  })());
-  function chips(type, arr, cur){
-    return arr.map(function(v){
-      var val = v === '全部' ? '' : v;
-      return '<span class="chip' + (cur===val?' active':'') + '" data-et="' + type + '" data-val="' + v + '">' + v + '</span>';
-    }).join('');
-  }
-  document.getElementById('examLevelChips').innerHTML = chips('level', examLevels, examState.level);
-  document.getElementById('examCatChips').innerHTML = chips('cat', examCats, examState.cat);
-  document.querySelectorAll('[data-et]').forEach(function(el){
-    el.addEventListener('click', function(){
-      var t = el.getAttribute('data-et');
-      examState[t] = el.getAttribute('data-val') === '全部' ? '' : el.getAttribute('data-val');
-      document.querySelectorAll('[data-et="'+t+'"]').forEach(function(c){ c.classList.remove('active'); });
-      el.classList.add('active');
-      renderExams();
-    });
-  });
-
-  function renderExams(){
-    var rows = (SITE_DATA.examDates||[]).slice()
-      .sort(function(a,b){ return a.sort.localeCompare(b.sort); })
-      .filter(function(x){
-        return (!examState.level || x.level === examState.level) && (!examState.cat || x.cat === examState.cat);
-      });
-    document.getElementById('examCount').textContent = rows.length;
-    var groups = {};
-    rows.forEach(function(x){ var m = x.sort.slice(0,7); (groups[m] = groups[m] || []).push(x); });
-    var html = Object.keys(groups).sort().map(function(m){
-      var label = m.split('-')[0] + ' 年 ' + parseInt(m.split('-')[1],10) + ' 月';
-      var body = groups[m].map(function(x){
-        return '<div class="exam-row"><div class="exam-date">' + x.date + '</div>'
-          + '<div class="exam-body"><div class="exam-name">' + x.name + '</div>'
-          + '<div class="exam-tags"><span class="tag">' + x.cat + '</span>'
-          + '<span class="level ' + (lvClass[x.level]||'guess') + '">' + x.level + '</span></div>'
-          + '<div class="exam-note">' + (x.note||'') + '</div>'
-          + '<div class="exam-verify">核验：' + (x.verify||'—') + '</div>'
-          + '<a class="btn mini primary" href="library.html?q=' + encodeURIComponent(x.name) + '">找资料</a>'
-          + '</div></div>';
-      }).join('');
-      return '<div class="exam-month"><div class="exam-month-title">' + label + '</div>' + body + '</div>';
-    }).join('');
-    document.getElementById('examList').innerHTML = html || '<div class="empty-state">没有匹配的考试节点</div>';
-  }
-  renderExams();
-
-  /* ---------- 分类 ---------- */
-  var MAIN_CATS = ['kaoyan','cet','civil','fakao','lang','art','police'];
-  function catCard(c, big){
-    var count = SITE_DATA.items.filter(function(i){ return i.category === c.id; }).length;
-    return '<a class="cat-card' + (big ? ' big' : '') + '" href="library.html?cat=' + c.id + '">'
-      + '<span class="cat-icon">' + c.icon + '</span>'
-      + '<div class="cat-name">' + c.name + '</div>'
-      + '<div class="cat-count">' + count + ' 条</div></a>';
-  }
-  var mainList = MAIN_CATS.map(function(id){
-    return SITE_DATA.categories.find(function(c){ return c.id === id; });
-  }).filter(Boolean);
-  document.getElementById('catGridMain').innerHTML = mainList.map(function(c){ return catCard(c, true); }).join('');
-  var otherList = SITE_DATA.categories.filter(function(c){ return MAIN_CATS.indexOf(c.id) < 0; });
-  document.getElementById('catGridMore').innerHTML = otherList.map(function(c){
-    var count = SITE_DATA.items.filter(function(i){ return i.category === c.id; }).length;
-    return '<a class="chip" href="library.html?cat=' + c.id + '">' + c.icon + ' ' + c.name + ' · ' + count + '</a>';
-  }).join('');
-
   document.getElementById('updateDate').textContent = SITE_DATA.meta.updated;
 
   document.getElementById('searchForm').addEventListener('submit', function(e){

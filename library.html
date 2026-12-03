@@ -31,20 +31,16 @@
   <section class="section">
     <div class="sec-head">
       <h2 class="section-title">资料库</h2>
-      <span class="sec-link">共 <span id="totalCount">—</span> 条，点「一键复制」拿走</span>
     </div>
     <div class="search-box">
       <input type="text" id="q" placeholder="搜考试名、科目或资料类型，如：六级、408、真题" autocomplete="off">
       <button type="button" id="clearBtn" class="ghost">清空</button>
     </div>
+    <div class="cat-grid cat-grid-lg" id="catGridMain" style="margin-top:14px"></div>
   </section>
 
   <section class="section">
     <div class="filters">
-      <div class="filter-row">
-        <div class="filter-label">分类</div>
-        <div class="chips" id="catChips"></div>
-      </div>
       <button type="button" class="adv-toggle" id="advToggle">更多筛选：人群 / 优先级 / 链接状态 ▾</button>
       <div class="filter-adv" id="advFilters">
         <div class="filter-row">
@@ -63,11 +59,11 @@
     </div>
   </section>
 
-  <section class="section">
-    <!-- 3.1 从日历跳进来时的来源提示条 -->
+  <!-- 资料明细区已按老板 2026-12-03 指令移除：资料库只列分类，用户自己搜。
+       搜索结果区保留在 DOM，仅在有明确搜索条件时才显示，默认不铺任何明细。 -->
+  <section class="section" id="resultSection" style="display:none">
     <div class="cal-from-bar" id="calFromBar" style="display:none"></div>
     <div class="result-count" id="resultCount"></div>
-    <div class="subbar" id="subBar" style="display:none"></div>
     <div id="itemList"></div>
   </section>
 
@@ -143,13 +139,39 @@
       + ' title="' + escAttr((ev.fullTitle || ev.title) + ' · ' + ev.date) + '">📅 相关节点</a>';
   }
 
-  document.getElementById('totalCount').textContent = SITE_DATA.items.length;
-
-  document.getElementById('catChips').innerHTML =
-    '<span class="chip' + (state.cat===''?' active':'') + '" data-type="cat" data-val="">全部</span>' +
-    SITE_DATA.categories.map(function(c){
-      return '<span class="chip' + (state.cat===c.id?' active':'') + '" data-type="cat" data-val="'+c.id+'">'+c.icon+' '+c.name+'</span>';
-    }).join('');
+  /* 分类大卡：从首页迁入，点击即在页内筛选（不跳页） */
+  var MAIN_CATS = ['kaoyan','cet','civil','fakao','lang','art','police'];
+  var mainList = MAIN_CATS.map(function(id){
+    return SITE_DATA.categories.find(function(c){ return c.id === id; });
+  }).filter(Boolean);
+  document.getElementById('catGridMain').innerHTML = mainList.map(function(c){
+    var kept = SITE_DATA.items.filter(function(i){
+      return i.category === c.id && !(window.isSupersededByBundle && window.isSupersededByBundle(i));
+    }).length;
+    return '<a class="cat-card' + (state.cat===c.id?' active':'') + '" href="?cat=' + c.id + '"'
+      + ' data-cat="' + c.id + '">'
+      + '<span class="cat-icon">' + c.icon + '</span>'
+      + '<div class="cat-name">' + c.name + '</div>'
+      + '<div class="cat-count">' + kept + ' 条</div></a>';
+  }).join('');
+  document.querySelectorAll('#catGridMain .cat-card').forEach(function(a){
+    a.addEventListener('click', function(e){
+      e.preventDefault();
+      var cat = a.getAttribute('data-cat');
+      state.cat = (state.cat === cat) ? '' : cat;
+      state.sub = '';
+      var p = new URLSearchParams(location.search);
+      if (state.cat) p.set('cat', state.cat); else p.delete('cat');
+      p.delete('sub');
+      if (history.replaceState) history.replaceState(null, '', location.pathname + (p.toString() ? '?' + p.toString() : ''));
+      document.querySelectorAll('#catGridMain .cat-card').forEach(function(x){
+        x.classList.toggle('active', x.getAttribute('data-cat') === state.cat);
+      });
+      render();
+      var rs = document.getElementById('resultSection');
+      if (rs && rs.scrollIntoView) rs.scrollIntoView({behavior:'smooth', block:'start'});
+    });
+  });
 
   var audiences = ['大一','大二','大三','大四','研一','研二','研三'];
   document.getElementById('audChips').innerHTML =
@@ -282,23 +304,36 @@
       }
       return true;
     }
+    /* 默认只列分类，不铺任何资料明细；有明确搜索词/分类/日历来源才展开结果区。 */
+    var resultSection = document.getElementById('resultSection');
+    var active = !!(state.q || state.cat || state.aud || state.pri || state.link || calN);
+    if (!active) {
+      resultSection.style.display = 'none';
+      return;
+    }
+    resultSection.style.display = '';
+
     var baseList = SITE_DATA.items.filter(function(it){ return pass(it, false); });
     var list = state.sub ? baseList.filter(function(it){ return it.subcategory === state.sub; }) : baseList;
 
+    /* 查重：结果集内若有全套合集，隐藏其覆盖的拆条；同范围重复合集只留热度高的一份。
+       若某次搜索只命中拆条、没命中合集，则保留拆条，避免搜索落空。 */
+    var dedupFn = window.isSupersededByBundle;
+    var coverFn = window.bundleCovers;
+    var keptBundles = dedupFn ? list.filter(function(it){ return it.bundle && !dedupFn(it); }) : list.filter(function(it){ return it.bundle; });
+    list = list.filter(function(it){
+      if (it.bundle) return keptBundles.indexOf(it) >= 0;
+      return !(coverFn && keptBundles.some(function(b){ return coverFn(b, it); }));
+    });
+
     list.sort(sortItems);
 
-    var searching = !!state.q || !!state.cat;
-    var bundles = [];
-    var rest = list;
-    if (searching) {
-      bundles = list.filter(function(it){ return it.bundle; });
-      rest = list.filter(function(it){ return !it.bundle; });
-    }
+    var bundles = list.filter(function(it){ return it.bundle; });
+    var rest = list.filter(function(it){ return !it.bundle; });
 
     var countEl = document.getElementById('resultCount');
-    countEl.textContent = '找到 ' + list.length + ' 条资料' + (bundles.length ? ' · 最全合集已置顶' : '');
+    countEl.textContent = '找到 ' + list.length + ' 条资料' + (bundles.length ? ' · 已按全套合集去重' : '');
     renderCalBar();
-    renderSubBar(baseList, terms);
 
     if (list.length === 0) {
       document.getElementById('itemList').innerHTML = '<div class="empty-state">没有匹配的资料，换个关键词试试</div>';
@@ -309,7 +344,7 @@
 
     if (bundles.length) {
       html += '<div class="bundle-zone">'
-        + '<div class="zone-head"><span class="zone-flag">最全合集</span><span class="zone-tip">先拿这一份，下面再按类型挑</span></div>'
+        + '<div class="zone-head"><span class="zone-flag">最全合集</span><span class="zone-tip">已有全套，拆条不再重复展示</span></div>'
         + bundles.map(bundleCardHTML).join('')
         + '</div>';
     }
@@ -338,6 +373,7 @@
   /* 子类快筛：结果集中在一个分类时，把该分类的子类列出来，点一下只看这一类 */
   function renderSubBar(list, terms){
     var bar = document.getElementById('subBar');
+    if (!bar) return;
     var cats = [];
     list.forEach(function(it){ if (cats.indexOf(it.category) < 0) cats.push(it.category); });
     if (cats.length !== 1 || list.length < 4) { bar.style.display = 'none'; bar.innerHTML = ''; return; }

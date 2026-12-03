@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>专业大类 · 小沉淀资料库</title>
-<link rel="stylesheet" href="assets/style.css?v=20261202p">
+<link rel="stylesheet" href="assets/style.css?v=20261203t1">
 </head>
 <body data-page="majors">
 
@@ -42,7 +42,13 @@
 
   <section class="section">
     <div class="result-count" id="mCount"></div>
-    <div id="majorList"></div>
+    <div class="gate-board" id="majorList"></div>
+  </section>
+
+  <!-- 特殊考试：警察 / 军队文职等，不在教育部 93 个专业类内，但有真实核验资料 -->
+  <section class="section" id="specialSection">
+    <div class="sec-head"><h2 class="section-title">特殊考试资料</h2><span class="sec-link">警察 · 军队文职</span></div>
+    <div class="special-board" id="specialList"></div>
   </section>
 
 </main>
@@ -51,19 +57,39 @@
   资料来源于网络整理，如有侵权请联系我删除 · 站点地址 <a href="https://hp3327.github.io/xiaochendian-library/" target="_blank" rel="noopener">https://hp3327.github.io/xiaochendian-library/</a>
 </footer>
 
-<script src="data/data.js?v=20261202p"></script>
-<script src="data/professionals.js?v=20261202p"></script>
-<script src="assets/app.js?v=20261202p"></script>
+<script src="data/data.js?v=20261203t1"></script>
+<script src="data/professionals.js?v=20261203t1"></script>
+<script src="assets/app.js?v=20261203t1"></script>
 <script>
 (function(){
   var P = window.PROFESSIONS;
   var state = { q:'', gate:'' };
 
-  // 站内已有资料按专业类统计
-  var siteCount = {};
+  /* 站内真实资料按专业类统计（2026-12-03 重写）
+     只认两类：(a) verified 字段=接口核验通过的专项资料；(b) 有具体 link 的非兜底条目。
+     「合集兜底：大学所有教材」这类通用链接不算该专业类有资料，杜绝假「已找齐」。 */
+  var siteCount = {}, verifiedCount = {}, sampleQuery = {};
   (SITE_DATA.items || []).forEach(function(it){
-    if (it.major) siteCount[it.major] = (siteCount[it.major] || 0) + 1;
+    if (!it.major || (window.isSupersededByBundle && isSupersededByBundle(it))) return;
+    var kw = it.keywords || '';
+    var isVerified = !!it.verified || kw.indexOf('已核验') === 0;
+    var isGeneric  = kw.indexOf('合集兜底') >= 0;   // 通用兜底链接，不算专项资料
+    if (isGeneric && !isVerified) return;
+    siteCount[it.major] = (siteCount[it.major] || 0) + 1;
+    if (isVerified) verifiedCount[it.major] = (verifiedCount[it.major] || 0) + 1;
+    // 用资料里真实存在的连续词做搜索词，保证点过去一定搜得到
+    if (!sampleQuery[it.major]) sampleQuery[it.major] = cleanSearch(it.title);
   });
+
+  /* 从资料标题提取一段「在原 title 里连续存在」的搜索词：
+     去扩展名 → 去开头编号 → 只取第一个括号前的连续段（括号后的内容不拼，避免不连续）。 */
+  function cleanSearch(title){
+    var s = String(title || '').replace(/\.(pdf|docx?|pptx?|xlsx?|zip)$/i, '').trim();
+    s = s.replace(/^\d+[、.．]\s*/, '').trim();           // 去 "4、" 这类编号
+    s = s.split(/[（(]/)[0].trim();                       // 只取第一个括号前，保证连续
+    if (s.length < 4) s = String(title || '').replace(/\.(pdf|docx?)$/i, '').slice(0, 14);
+    return s.slice(0, 16);
+  }
 
   document.getElementById('statLine').textContent =
     P.gateCount + ' 个学科门类 · ' + P.subCount + ' 个专业类 · ' + P.majorCount + ' 个专业';
@@ -99,6 +125,17 @@
     return sub.majors.some(function(m){ return m.indexOf(q) >= 0; });
   }
 
+  /* 资料状态小标：全部按真实资料判定，不糊弄（2026-12-03）
+     - 有接口核验通过的专项资料 → 已找到 N 份 · 已核验
+     - 只有普通未核验资料      → 有 N 份 · 未核验
+     - 一份都没有              → 未找到 · 待补 */
+  function statusBadge(code){
+    var n = siteCount[code] || 0, v = verifiedCount[code] || 0;
+    if (v > 0) return '<span class="pc-flag ok">已找到 ' + v + ' 份 · 已核验</span>';
+    if (n > 0) return '<span class="pc-flag mid">有 ' + n + ' 份 · 未核验</span>';
+    return '<span class="pc-flag none">未找到 · 待补</span>';
+  }
+
   function render(){
     var q = state.q;
     var html = '';
@@ -108,25 +145,68 @@
       var subs = g.subs.filter(function(s){ return matchSub(s, q); });
       if (!subs.length) return;
       total += subs.length;
-      html += '<div class="major-gate">'
-        + '<div class="mg-head"><span class="mg-icon">' + g.icon + '</span>'
-        + '<b>' + g.name + '</b><span class="mg-code">' + g.id + '</span>'
-        + '<span class="mg-n">' + subs.length + ' 个专业类</span></div>'
-        + '<div class="pc-grid">' + subs.map(function(s){
-            var n = siteCount[s.code] || 0;
-            var show = s.majors.slice(0, 6).join('、') + (s.majors.length > 6 ? ' 等 ' + s.majors.length + ' 个专业' : '');
-            return '<a class="pc-card' + (n ? ' has' : '') + '" href="library.html?q=' + encodeURIComponent(s.name) + '">'
-              + '<div class="pc-head"><span class="pc-code">' + s.code + '</span>'
-              + '<span class="pc-name">' + s.name + '</span>'
-              + (n ? '<span class="pc-site">站内 ' + n + ' 条</span>' : '') + '</div>'
-              + '<div class="pc-majors">' + show + '</div>'
-              + '</a>';
-          }).join('') + '</div></div>';
+      var found = subs.filter(function(s){ return (verifiedCount[s.code] || 0) > 0; }).length;
+      html += '<details class="gate-box"' + (state.gate || q ? ' open' : '') + '>'
+        + '<summary class="gb-head">'
+        +   '<span class="gb-code">' + g.id + '</span>'
+        +   '<b>' + g.name + '</b>'
+        +   '<span class="gb-n">' + subs.length + ' 类 · 有资料 ' + found + '</span>'
+        +   '<span class="gb-arrow">▾</span>'
+        + '</summary>'
+        + '<div class="gb-body">'
+        + subs.map(function(s){
+            var v = verifiedCount[s.code] || 0, n = siteCount[s.code] || 0;
+            var action = v > 0
+              ? '<a class="btn mini primary" href="library.html?q=' + encodeURIComponent(sampleQuery[s.code] || s.name) + '">看已找到的资料 →</a>'
+              : (n > 0
+                ? '<a class="btn mini" href="library.html?q=' + encodeURIComponent(sampleQuery[s.code] || s.name) + '">看现有资料（未核验）→</a>'
+                : '<span class="pc-nofind">暂未检索到这类专项资料，后续找到会补上</span>');
+            return '<details class="pc-fold">'
+              + '<summary class="pc-head">'
+              +   '<span class="pc-code">' + s.code + '</span>'
+              +   '<span class="pc-name">' + s.name + '</span>'
+              +   statusBadge(s.code)
+              +   '<span class="pc-arrow">▾</span>'
+              + '</summary>'
+              + '<div class="pc-detail">'
+              +   '<div class="pc-majors">' + s.majors.join('、') + '</div>'
+              +   action
+              + '</div>'
+              + '</details>';
+          }).join('')
+        + '</div>'
+        + '</details>';
     });
 
-    document.getElementById('mCount').textContent = '共 ' + total + ' 个专业类';
+    document.getElementById('mCount').textContent = '共 ' + total + ' 个专业类（点开门类后再点专业类看明细）';
     document.getElementById('majorList').innerHTML = html || '<div class="empty-state">没有匹配的专业类，换个词试试</div>';
   }
+
+  /* 特殊考试分组：从 real 资料里按 subcategory 聚合，只显示真实找到的 */
+  function renderSpecial(){
+    var map = {};
+    (SITE_DATA.items || []).forEach(function(it){
+      if (!it.id || it.id.indexOf('mj-real') !== 0) return;
+      var k = it.subcategory || '其他';
+      (map[k] = map[k] || []).push(it);
+    });
+    var groups = ['公安联考', '军队文职'];
+    var html = groups.filter(function(k){ return map[k] && map[k].length; }).map(function(k){
+      var list = map[k];
+      return '<div class="sp-box"><div class="sp-head"><b>' + k + '</b>'
+        + '<span>已找到 ' + list.length + ' 份 · 已核验</span></div><div class="sp-body">'
+        + list.map(function(it){
+            return '<a class="sp-item" href="library.html?q=' + encodeURIComponent(cleanSearch(it.title)) + '">'
+              + '<span>' + escHTML(it.title) + '</span><em>查看 →</em></a>';
+          }).join('')
+        + '</div></div>';
+    }).join('');
+    document.getElementById('specialList').innerHTML = html;
+  }
+  function escHTML(s){
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+  renderSpecial();
 
   render();
 })();

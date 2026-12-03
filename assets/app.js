@@ -13,7 +13,7 @@ function categoryName(id) {
 }
 function categoryIcon(id) {
   const c = SITE_DATA.categories.find(x => x.id === id);
-  return c ? c.icon : '📄';
+  return c ? '' : '';
 }
 function categoryRank(id) {
   const i = SITE_DATA.categories.findIndex(x => x.id === id);
@@ -278,6 +278,63 @@ function markActiveNav(page) {
   });
 }
 
+/* ---------- 展示层查重：有全套合集就不再铺同范围拆条 ----------
+   规则只写在展示层，不改动 data/data.js 任何条目；
+   每条规则声明某个 bundle 覆盖的分类/子类，拆条与重复合集一并隐藏。 */
+var BUNDLE_RULES = [
+  { id: 'res-003', cover: [{ cat: 'cet' }] },                         // 四六级全套覆盖整个四六级
+  { id: 'res-016', cover: [{ cat: 'lang', sub: '专八' }] },            // 专八全套覆盖专八拆条
+  { id: 'res-008', cover: [{ cat: 'cert', sub: 'CPA' }] },             // CPA 全科（保留热度高的一份）
+  { id: 'res-009', cover: [{ cat: 'cert', sub: 'CPA' }] },             // CPA 总合集：与上面重复，隐藏
+  { id: 'res-015', cover: [{ cat: 'fakao', sub: '笔记' }] },
+  { id: 'res-017', cover: [{ cat: 'job', sub: '考公' }] },
+  { id: 'pol-01',  cover: [{ cat: 'police', sub: '公安招警' }] },
+  { id: 'res-005', cover: [{ cat: 'kaoyan', sub: '冲刺·政治' }] }
+];
+function ruleOf(id) {
+  for (var i = 0; i < BUNDLE_RULES.length; i++) if (BUNDLE_RULES[i].id === id) return BUNDLE_RULES[i];
+  return null;
+}
+function sameCover(a, b) {
+  if (!a || !b || a.cover.length !== b.cover.length) return false;
+  return a.cover.every(function (c) {
+    return b.cover.some(function (m) { return m.cat === c.cat && (m.sub || '') === (c.sub || ''); });
+  });
+}
+/* 判断一条资料是否应被全集取代：
+   普通拆条 → 被任一 bundle 覆盖即隐藏；
+   bundle 自身 → 仅当同范围有更热的另一份 bundle 时隐藏（保留一份）。 */
+function isSupersededByBundle(it) {
+  var all = (typeof SITE_DATA !== 'undefined' && SITE_DATA.items) || [];
+  if (it.bundle) {
+    var mine = ruleOf(it.id);
+    if (!mine) return false;
+    return all.some(function (b) {
+      if (b === it || !b.bundle) return false;
+      return sameCover(mine, ruleOf(b.id)) && (b.hot || 0) > (it.hot || 0);
+    });
+  }
+  return all.some(function (b) {
+    if (!b.bundle) return false;
+    var rule = ruleOf(b.id);
+    if (!rule) return false;
+    return rule.cover.some(function (c) {
+      return c.cat === it.category && (!c.sub || c.sub === it.subcategory);
+    });
+  });
+}
+window.isSupersededByBundle = isSupersededByBundle;
+/* 判断某份 bundle 是否覆盖某条资料（供检索结果集内实时去重） */
+function bundleCovers(bundle, it) {
+  if (!bundle || !bundle.bundle || !it || it.bundle) return false;
+  var rule = ruleOf(bundle.id);
+  if (!rule) return false;
+  return rule.cover.some(function (c) {
+    return c.cat === it.category && (!c.sub || c.sub === it.subcategory);
+  });
+}
+window.bundleCovers = bundleCovers;
+
 /* ---------- 非阻断领券条（决策 2A：日历第一、无前置拦截） ----------
    旧版是全屏遮罩 + 3-2-1 倒计时，会拦住日历首屏，已废弃。
    现在只在页面底部（页脚之前、普通文档流）放一条轻量提示条：
@@ -312,6 +369,8 @@ function gateMark() {
 function initRewardGate() {
   var url = (SITE_DATA.meta && SITE_DATA.meta.rewardUrl) || '';
   if (!url || document.getElementById('rewardBar')) return;
+  /* 首页搜索框下方已有同文案提示条，页脚前不再重复插入 */
+  if (document.querySelector('.hero-note')) return;
   var closed = false;
   try { closed = localStorage.getItem(BAR_KEY) === '1'; } catch (e) {}
   if (closed) return;

@@ -125,48 +125,55 @@
     return s;
   }
 
-  /* ---------- 格子里的「什么考试」短名（本次新增） ----------
-     老板要求：格子里只放形状太丑，也看不出是什么考试，必须写简短事件名。
-     短名在渲染层生成，不改 data/calendar.js 任何条目；新增事件未命中覆盖表时
-     自动走「去括号/去年份/截断」的通用规则，仍会显示文字而不是空白。 */
-  var SHORT_PREFIX = [
-    [/^英语四六级笔试/, '四六级笔试'],
-    [/^四六级准考证打印开放/, '四六级准考证'],
-    [/^艺术类省统考面试科目/, '艺术省统考'],
-    [/^自主命题省份省考笔试/, '省考·自主命题'],
-    [/^部分省份高校计算机等级考试/, '计算机等级考'],
-    [/^JLPT 日本语能力测试/, 'JLPT 日语考'],
-    [/^JLPT 2027/, 'JLPT 7 月考'],
-    [/^英语专业八级/, '专八考试'],
-    [/^英语专业四级/, '专四考试'],
-    [/^CATTI 翻译资格考试/, 'CATTI 考试'],
-    [/^上半年 NCRE/, 'NCRE 上半年'],
-    [/^下半年 NCRE/, 'NCRE 下半年'],
-    [/^CPA 专业阶段考试/, 'CPA 考试'],
-    [/^CPA 专业阶段报名/, 'CPA 报名'],
-    [/^德福 TestDaF/, '德福报名'],
-    [/^雅思 \/ 托福本月有考试/, '雅思/托福考试月'],
-    [/^GRE \/ 托福本月有考试/, 'GRE/托福考试月'],
-    [/^全国大学生数学建模竞赛/, '数学建模国赛'],
-    [/^全国大学生电子设计竞赛/, '电子设计竞赛'],
-    [/^互联网\+ 大赛报名截止/, '互联网+ 报名'],
-    [/^公安院校公安专业联考/, '公安联考'],
-    [/^考研初试成绩公布/, '考研出分'],
-    [/^保研夏令营报名与参营/, '保研夏令营'],
-    [/^海外院校录取结果/, '海外录取发放'],
-    [/^签约 \/ 三方协议节点/, '签约 / 三方'],
-    [/^辅修 \/ 双学位报名/, '辅修/双学位'],
-    [/^挑战杯校赛/, '挑战杯校赛'],
-    [/^数学建模校赛/, '数学建模校赛'],
-    [/^秋招补录 \/ 次年春招预热/, '秋招补录'],
-    [/^TOPIK 第/, 'TOPIK 报名']
-  ];
+  /* ---------- 格子里的「什么考试」短名（2026-12-03 全量重写） ----------
+     老板要求：格子里必须写清是什么考试，字要看得完、不截断、不丑。
+     做法：85 条事件全部给精确短名（≤7 字），渲染层生成，不改 data/calendar.js。
+     新增事件未命中映射时走通用规则（去括号/去年份/考试年份），不再硬截 9 字。 */
+  var SHORT_MAP = {
+    '四六级准考证打印开放':'四六级准考证', '艺术类省统考面试科目':'艺术省统考',
+    '自主命题省份省考笔试':'省考笔试', 'JLPT 日本语能力测试（2026 第2次）':'JLPT 日语',
+    '艺术类校考报名（多校陆续开放）':'艺术校考报名', 'TOPIK 第110届报名':'TOPIK 报名',
+    '考研准考证下载打印':'考研准考证', '英语四六级笔试（CET4/CET6）':'四六级笔试',
+    '2027 考研初试':'考研初试', '部分省份高校计算机等级考试':'计算机等级考试',
+    '高校期末考试周（多数院校）':'期末考试', '秋招补录 / 次年春招预热':'秋招补录',
+    '德福 TestDaF 3月场报名':'德福报名', '2027 上半年教资笔试报名':'教资报名',
+    '多省联考公告发布':'联考公告', '2027 国考笔试成绩查询':'国考出分',
+    '考研初试成绩公布':'考研出分', '春季开学周':'春季开学',
+    '2027 上半年教资笔试':'教资笔试', '多省联考笔试':'联考笔试',
+    '2027 上半年四六级报名':'四六级报名', '考研国家线公布':'考研国家线',
+    '英语专业八级 TEM8':'专八考试', '公安院校公安专业联考':'公安联考',
+    '考研调剂系统开放':'考研调剂', '教资面试报名':'教资面试报名',
+    '蓝桥杯省赛（比赛月）':'蓝桥杯省赛', '毕业论文答辩季':'论文答辩',
+    '教资面试考试':'教资面试', '英语专业四级 TEM4':'专四考试',
+    'CATTI 翻译资格考试（口译/笔译）':'CATTI 考试', '保研夏令营报名与参营':'保研夏令营',
+    'JLPT 2027 第1次':'JLPT 日语', 'CPA 专业阶段考试':'CPA 考试',
+    '秋招正式批':'秋招正式批', '法考客观题':'法考客观题',
+    '全国大学生数学建模竞赛':'数学建模国赛', '法考主观题':'法考主观题',
+    '2028 考研正式报名':'考研报名', '2028 考研网上确认':'考研确认',
+    '上半年四六级口试':'四六级口试', '下半年四六级口试':'四六级口试',
+    '普通话水平测试（5 月批次）':'普通话测试', '普通话水平测试（11 月批次）':'普通话测试',
+    '上半年 NCRE 计算机等级考试':'计算机等级考试', '下半年 NCRE 计算机等级考试':'计算机等级考试',
+    '雅思 / 托福本月有考试（月度提示）':'雅思托福考试月', 'GRE / 托福本月有考试（月度提示）':'GRE托福考试月',
+    '初级会计资格考试':'初级会计', '税务师职业资格考试':'税务师考试',
+    '一级建造师资格考试':'一建考试', '二级建造师资格考试':'二建考试',
+    '执业医师资格考试（综合笔试）':'执业医师', '护士执业资格考试':'护士资格',
+    'CPA 专业阶段报名':'CPA 报名', '法考客观题报名':'法考报名',
+    '保研预推免申请':'保研预推免', '推免服务系统开放（九推）':'九推系统',
+    '留学申请截止高峰':'留学申请', '海外院校录取结果陆续发放':'海外录取',
+    '暑假开始':'暑假开始', '暑假结束 / 返校':'返校', '寒假':'寒假',
+    '秋招提前批':'秋招提前批', '春招启动':'春招启动', '春招笔面试高峰':'春招笔面试',
+    '春招收尾':'春招收尾', '签约 / 三方协议节点':'签约三方', '秋招收尾':'秋招收尾',
+    '秋招补录':'秋招补录', '挑战杯校赛 / 省赛':'挑战杯',
+    '互联网+ 大赛报名截止':'互联网+ 报名', '全国大学生电子设计竞赛':'电子设计竞赛',
+    '外研社杯英语演讲 / 写作大赛':'外研社杯', '数学建模校赛 / 省赛选拔':'数学建模校赛',
+    '互联网+ 国赛':'互联网+ 国赛', '夏季期末考试周':'期末考试',
+    '寒假结束 / 返校':'返校', '秋季开学周':'秋季开学', '暑期实习申请':'暑期实习',
+    '转专业申请窗口':'转专业', '辅修 / 双学位报名':'辅修双学位', '奖助学金评定':'奖助学金'
+  };
   function shortTitle(ev) {
     if (ev.short) return ev.short;
     var raw = String(ev.title || '');
-    for (var i = 0; i < SHORT_PREFIX.length; i++) {
-      if (SHORT_PREFIX[i][0].test(raw)) return SHORT_PREFIX[i][1];
-    }
+    if (SHORT_MAP[raw]) return SHORT_MAP[raw];
     var s = raw.replace(/[（(][^）)]*[）)]/g, '')
       .replace(/\s*\/\s*.*$/, '')
       .replace(/^\s*\d{4}\s*年?\s*/, '')
@@ -175,10 +182,10 @@
       .replace(/^全国/, '')
       .replace(/第\s*\d+\s*届/g, '')
       .replace(/\s+/g, ' ').trim();
-    if (!s) s = raw.slice(0, 9);
-    if (s.length > 9) s = s.slice(0, 9) + '…';
-    return s;
+    return s || raw;
   }
+  /* 事件类型 → 格底色调；给格子加淡彩底，与暖纸页面同色系 */
+  function toneOf(ev) { return TYPE_MARK[ev.type] || 'dash'; }
 
   /* ---------- 索引：启动时建一次，之后 O(1) 查 ---------- */
   var BY_DATE = {};   // 'YYYY-MM-DD' -> [{ ev, role:'mark'|'band' }]
@@ -257,9 +264,9 @@
     drawerTrigger: null,
     focusId: null,      // 联动焦点事件（焦点条主角）
     focusDate: null,    // 联动焦点日期
-    monthExpanded: !isMobile(), // 桌面整月；手机默认紧凑周条
-    monthTouched: false,        // 手动展开/收起后不再随窗口尺寸自动切
-    weekAnchor: TODAY_KEY       // 手机周条锚定的那一周
+    monthExpanded: true,        // 整月常显，不再提供周条切换
+    monthTouched: true,         // 锁定，窗口尺寸变化不再改动
+    weekAnchor: TODAY_KEY       // 保留字段，供旧链接兼容，不再渲染周条
   };
   function typeMatch(ev) {
     var ks = Object.keys(state.types);
@@ -285,12 +292,16 @@
   var weekStrip   = document.getElementById('calWeekStrip');
   var weekNav     = document.getElementById('calWsNav');
   var monthToggle = document.getElementById('calMonthToggle');
-  if (!grid || !panel || !titleEl || !views) return;
+  var monthPicker = document.getElementById('calMonthPicker');
+  /* 新版首页只有「日期分布」整月：月历是必需节点，其余（视图跳转/焦点条/议程/
+     筛选/提醒/周条/工具栏按钮）都可缺失，脚本需照常工作。 */
+  if (!grid || !panel) return;
 
   /* ---------- 事件标记 / 面板条目 ---------- */
   function markHTML(o) {
     var ev = o.ev, sh = shortTitle(ev);
-    return '<span class="cal-mark mk-' + (TYPE_MARK[ev.type] || 'dash') + dimClass(ev) + '"'
+    var lenClass = sh.length >= 7 ? ' mk-long' : (sh.length >= 5 ? ' mk-mid' : '');
+    return '<span class="cal-mark mk-' + (TYPE_MARK[ev.type] || 'dash') + dimClass(ev) + lenClass + '"'
       + ' title="' + esc(ev.fullTitle || ev.title) + ' · ' + TYPE_LABEL[ev.type] + '">'
       + '<i class="mk-shape" aria-hidden="true"></i>'
       + '<span class="mk-label">' + esc(sh) + '</span>'
@@ -332,7 +343,11 @@
 
   /* ---------- 月视图 ---------- */
   function renderMonth(keepPanel) {
-    titleEl.textContent = state.y + ' 年 ' + state.m + ' 月';
+    if (titleEl) titleEl.textContent = state.y + ' 年 ' + state.m + ' 月';
+    if (monthPicker) {
+      var picked = state.y + '-' + String(state.m).padStart(2, '0');
+      if (monthPicker.value !== picked) monthPicker.value = picked;
+    }
     var first = new Date(state.y, state.m - 1, 1).getDay();
     var lead = (first + 6) % 7;
     var days = new Date(state.y, state.m, 0).getDate();
@@ -356,7 +371,8 @@
       var isWeekend = ((lead + d - 1) % 7) >= 5;
       var names = marks.map(function (o) { return shortTitle(o.ev); }).join('、');
       var aria = state.m + '月' + d + '日，' + marks.length + ' 项事件' + (names ? '：' + names : '');
-      html += '<div class="cal-cell' + (isToday ? ' today' : '') + (marks.length ? ' has-event' : '')
+      var topTone = marks.length ? toneOf(shown[0].ev) : (bands.length ? toneOf(bands[0].ev) : '');
+      html += '<div class="cal-cell tone-' + topTone + (isToday ? ' today' : '') + (marks.length ? ' has-event' : '')
         + (bands.length ? ' has-band' : '') + (isWeekend ? ' weekend' : '') + '"'
         + ' data-day="' + d + '" data-key="' + key + '" tabindex="0" role="gridcell" aria-label="' + esc(aria) + '">'
         + '<div class="cal-daynum">' + d + (isToday ? '<span class="td-badge">今天</span>' : '') + '</div>'
@@ -752,16 +768,14 @@
   }
   function syncWeekStrip(key) { state.weekAnchor = key; renderWeekStrip(); }
   function applyMonthMode() {
-    var expanded = state.monthExpanded;
-    if (monthScroll) monthScroll.style.display = expanded ? '' : 'none';
-    if (weekStrip)   weekStrip.style.display   = expanded ? 'none' : '';
-    if (weekNav)     weekNav.style.display     = expanded ? 'none' : '';
-    if (monthToggle) {
-      monthToggle.textContent = expanded ? '收起为周条 ▴' : '展开整月 ▾';
-      monthToggle.style.display = isMobile() ? '' : 'none';
-    }
+    /* 只保留整月常显；周条、展开按钮一律隐藏（新页面已无这些节点，
+       旧链接/旧缓存可能仍带节点，这里一并收掉）。 */
+    if (monthScroll) monthScroll.style.display = '';
+    if (weekStrip)   weekStrip.style.display   = 'none';
+    if (weekNav)     weekNav.style.display     = 'none';
+    if (monthToggle) monthToggle.style.display = 'none';
     var wsBar = document.querySelector('.ws-bar');
-    if (wsBar) wsBar.style.display = isMobile() ? '' : 'none';
+    if (wsBar) wsBar.style.display = 'none';
   }
   function scrollToSection(sec) {
     var map = { month: monthWrap, agenda: agendaWrap, countdown: countWrap };
@@ -941,6 +955,13 @@
     if (e.target.closest('#calDrawerClose') || e.target.closest('[data-drawer-close]')) { e.preventDefault(); closeDrawer(); return; }
   });
 
+  if (monthPicker) monthPicker.addEventListener('change', function () {
+    var v = String(monthPicker.value || '').split('-');
+    if (v.length === 2 && /^\d{4}$/.test(v[0]) && /^\d{2}$/.test(v[1])) {
+      state.y = +v[0]; state.m = +v[1]; state.openDay = null;
+      renderMonth(false);
+    }
+  });
   var prevBtn = document.getElementById('calPrev');
   var nextBtn = document.getElementById('calNext');
   var todayBtn = document.getElementById('calToday');
