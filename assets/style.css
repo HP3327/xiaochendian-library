@@ -564,6 +564,44 @@ img { max-width: 100%; }
   line-height: 1.8;
 }
 
+/* 页脚二维码：方便截图转发 / 当面扫码进站 */
+.foot-qr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 0 auto 18px;
+  max-width: 420px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+.foot-qr img {
+  display: block;
+  width: 104px;
+  height: 104px;
+  border-radius: 8px;
+  flex: none;
+}
+.foot-qr-txt { text-align: left; }
+.foot-qr-txt b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: .01em;
+  margin-bottom: 4px;
+}
+.foot-qr-txt span { display: block; font-size: 11.5px; color: var(--ink-3); line-height: 1.7; }
+.foot-note { font-size: 11.5px; color: var(--ink-3); }
+
+@media (max-width: 520px) {
+  .foot-qr { flex-direction: column; text-align: center; gap: 10px; padding: 16px 14px; }
+  .foot-qr-txt { text-align: center; }
+}
+
 /* ---------- 提示 ---------- */
 .toast {
   position: fixed; left: 50%; bottom: 28px;
