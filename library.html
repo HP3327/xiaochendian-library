@@ -140,7 +140,7 @@
   }
 
   /* 分类大卡：从首页迁入，点击即在页内筛选（不跳页） */
-  var MAIN_CATS = ['kaoyan','cet','civil','fakao','lang','art','police'];
+  var MAIN_CATS = ['primary','kaoyan','cet','civil','fakao','lang','art','police'];
   var mainList = MAIN_CATS.map(function(id){
     return SITE_DATA.categories.find(function(c){ return c.id === id; });
   }).filter(Boolean);
@@ -173,7 +173,7 @@
     });
   });
 
-  var audiences = ['大一','大二','大三','大四','研一','研二','研三'];
+  var audiences = ['小学','幼小衔接','一年级','二年级','三年级','四年级','五年级','六年级','大一','大二','大三','大四','研一','研二','研三'];
   document.getElementById('audChips').innerHTML =
     '<span class="chip' + (state.aud===''?' active':'') + '" data-type="aud" data-val="">全部</span>' +
     audiences.map(function(a){
