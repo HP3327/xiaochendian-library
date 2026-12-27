@@ -62,8 +62,32 @@ var SEARCH_ALIAS = {
   '高数':   ['高数', '高等数学'],
   '线代':   ['线代', '线性代数'],
   '概率':   ['概率', '概率论'],
-  '大物':   ['大物', '大学物理']
+  '大物':   ['大物', '大学物理'],
+  '国考':   ['国考', '国家公务员'],
+  '省考':   ['省考', '省公务员'],
+  '事业编': ['事业编', '事业单位'],
+  '肖四':   ['肖四', '肖4', '肖秀荣'],
+  '肖八':   ['肖八', '肖8', '肖秀荣'],
+  '小学':   ['小学', '小学生'],
+  '初中':   ['初中'],
+  '高中':   ['高中'],
+  '大学':   ['大学'],
+  '一年级': ['一年级'], '二年级': ['二年级'], '三年级': ['三年级'],
+  '四年级': ['四年级'], '五年级': ['五年级'], '六年级': ['六年级'],
+  '语文':   ['语文'], '数学':   ['数学'], '英语':   ['英语'],
+  '物理':   ['物理'], '化学':   ['化学'], '生物':   ['生物'],
+  '政治':   ['政治'], '历史':   ['历史'], '地理':   ['地理'],
+  '不挂科': ['不挂科', '挂科'],
+  '马原':   ['马原', '马理论', '马克思主义'],
+  '毛概':   ['毛概', '毛中特', '毛泽东思想'],
+  '近代史': ['近代史', '史纲', '近现代史'],
+  '思修':   ['思修', '思想道德'],
+  '思政':   ['思政', '思想政治']
 };
+
+/* 口语里多打的虚词：匹配前先摘掉（仍保留原查询用于显示），
+   例如「雅思考试真题」→「雅思真题」，避免因多打「考试」两字落空。 */
+var SEARCH_FILLERS = ['考试', '资料', '免费', '电子版', '高清', '下载', '最新', '完整版', '大全', '资源'];
 
 /* 分类别名：只给「一整类都是同一场考试」的分类开整类命中。
    语言类、求职类、技能类内容太杂，不走整类，靠标题关键词精准匹配。 */
@@ -120,27 +144,232 @@ function expandQuery(q) {
   }
   return out;
 }
-/* 关键词里混了「合集兜底：xxx」「精确：xxx」「已核验：xxx」这类溯源备注，
-   直接拿来搜会串味（搜 CPA 出「基金从业」）。检索前先剥掉。 */
+/* 关键词前的三种溯源标签要分开对待：
+   「已核验」「精确」后面是这份资料自己的内容清单 → 去掉标签、保留正文；
+   「合集兜底」指的是借用的公共合集，并不代表本条目的内容（数据里有把
+   考研英语词汇书兜底到数学合集的情况），整段剔除，避免串味。 */
 function cleanKeywords(k) {
-  var s = String(k || '');
-  s = s.replace(/(合集兜底|精确|已核验)\s*[:：][\s\S]*?(?=(合集兜底|精确|已核验)\s*[:：]|$)/g, ' ');
+  var s = String(k == null ? '' : k);
+  s = s.replace(/合集兜底\s*[:：][\s\S]*?(?=(合集兜底|精确|已核验)\s*[:：]|$)/g, ' ');
+  s = s.replace(/(已核验|精确)\s*[:：]/g, ' ');
   return s.replace(/\s+/g, ' ').trim();
 }
-function itemCore(it) {
-  // 同义词只在「标题 / 关键词 / 子类 / 人群 / 格式 / 来源」里匹配。
-  // 刻意不含分类名和考试节点（节点都是「12月四六级」这种，会把同分类全带出来），
-  // 避免搜「六级」既拉进四级资料又拉进专八。
-  return normText([it.title, cleanKeywords(it.keywords), it.subcategory,
-    (it.audience || []).join(' '), it.format, it.source].join(' '));
+/* 检索文本统一小写去标点：标题 + 关键词正文 + 子类 + 人群 + 格式 + 来源 + 节点。
+   刻意不含分类名（搜「六级」会把整类带出来靠 CAT_ALIAS 单独处理）。 */
+function searchText(it) {
+  if (it.__st != null) return it.__st;
+  it.__st = normText([it.title, cleanKeywords(it.keywords), it.subcategory,
+    (it.audience || []).join(' '), it.format, it.source, it.node].join(' '));
+  return it.__st;
 }
+function itemCore(it) { return searchText(it); }
 function itemHay(it) {
   return normText([it.title, it.keywords, it.subcategory, categoryName(it.category),
     (it.audience || []).join(' '), it.node, it.format, it.source].join(' '));
 }
+
+/* ---------- 三级递进检索 ----------
+   第 1 级 整句命中：整串出现在标题(100) / 任意字段(85)
+   第 2 级 分词命中：按空格拆词，每个词都要有落点——正文整词、同义词或分类别名(60+)
+   第 3 级 近似命中：前两级都没结果时才用，按二字片段覆盖率打分(30–55)
+   第 3 级只在严格结果为空时启用，日常查询的精度不受影响。 */
+function expandToken(tok) {
+  var out = [tok];
+  Object.keys(SEARCH_ALIAS).forEach(function (k) {
+    if (normText(k) !== tok) return;
+    SEARCH_ALIAS[k].forEach(function (v) {
+      var nv = normText(v);
+      if (nv && out.indexOf(nv) < 0) out.push(nv);
+    });
+  });
+  return out;
+}
+var _catAliasIdx = null;
+function catAliasIndex() {
+  if (_catAliasIdx) return _catAliasIdx;
+  var idx = {};
+  Object.keys(CAT_ALIAS).forEach(function (cat) {
+    CAT_ALIAS[cat].forEach(function (a) {
+      var na = normText(a);
+      if (!na) return;
+      if (!idx[na]) idx[na] = [];
+      if (idx[na].indexOf(cat) < 0) idx[na].push(cat);
+    });
+  });
+  _catAliasIdx = idx;
+  return idx;
+}
+var _aliasKeys = null;
+function aliasKeys() {
+  if (_aliasKeys) return _aliasKeys;
+  var ks = Object.keys(SEARCH_ALIAS).map(normText).filter(Boolean);
+  ks.sort(function (a, b) { return b.length - a.length; });
+  _aliasKeys = ks;
+  return ks;
+}
+/* 按同义词表把连写的词拆开：「四级真题」→ 四级｜真题，「雅思真题」→ 雅思｜真题。
+   拆开后每个词各自找落点（可走分类别名），比整串当一词匹配宽松得多。 */
+function splitByAlias(s) {
+  var keys = aliasKeys(), out = [], buf = '', i = 0;
+  while (i < s.length) {
+    var hit = null;
+    for (var k = 0; k < keys.length; k++) {
+      if (s.substr(i, keys[k].length) === keys[k]) { hit = keys[k]; break; }
+    }
+    if (hit) {
+      if (buf) { out.push(buf); buf = ''; }
+      out.push(hit);
+      i += hit.length;
+    } else {
+      buf += s.charAt(i); i++;
+    }
+  }
+  if (buf) out.push(buf);
+  return out;
+}
+var _qCache = { key: null, val: null };
+function parseQuery(str) {
+  var aliasIdx = catAliasIndex();
+  var seen = {}, toks = [];
+  function addToken(t) {
+    if (!t || seen[t]) return;
+    seen[t] = 1;
+    toks.push({ t: t, alts: expandToken(t), cats: aliasIdx[t] || null });
+  }
+  String(str || '').split(/[\s,，、;；:：|/\\+]+/).forEach(function (raw) {
+    var t = normText(raw);
+    if (!t) return;
+    var parts = splitByAlias(t);
+    if (parts.length <= 1) { addToken(t); return; }
+    parts.forEach(function (p) { if (p.length > 1) addToken(p); });
+  });
+  return { whole: normText(str), toks: toks };
+}
+/* 日期不是资料特征：「2024年6月六级」这类带年月的查询先按原句搜，
+   搜不到再把年月摘掉兜底（六级 → 整类），避免因为一个年月把结果清空。 */
+function stripDateWords(q) {
+  return String(q || '')
+    .replace(/\d{4}\s*年/g, ' ')
+    .replace(/\d{4}(?=\D|$)/g, ' ')
+    .replace(/\d{1,2}\s*月/g, ' ')
+    .replace(/\d{1,2}\s*日/g, ' ')
+    .trim();
+}
+function searchQuery(q) {
+  var key = String(q == null ? '' : q);
+  if (_qCache.key === key) return _qCache.val;
+  var stripped = key;
+  SEARCH_FILLERS.forEach(function (f) { stripped = stripped.split(f).join(' '); });
+  if (!normText(stripped)) stripped = key;   // 整句都是虚词时退回原句
+  var val = parseQuery(stripped);
+  var dless = stripDateWords(stripped);
+  if (normText(dless) && normText(dless) !== val.whole) {
+    var alt = parseQuery(dless);
+    if (alt.whole && alt.whole !== val.whole) val.alt = alt;
+  }
+  _qCache = { key: key, val: val };
+  return val;
+}
+/* 二字片段覆盖率。没命中的相邻片段只有满足「孤立的单字接缝」才算桥接，不扣分：
+   ① 两头字符都被别的命中片段盖住；② 与它相邻的片段都命中了（连续两段以上没命中就是缺词）；
+   ③ 两端都是汉字（数字、字母片段一律不放行，避免「2026」这类年份把不相关条目捞进来）。
+   这样「国考+面试」之间断开的「考面」不扣分，而「四级真题2026」里缺掉的「四级」仍然扣分。 */
+var RE_CJK = /[\u4e00-\u9fa5]/;
+/* 二字片段覆盖率，按稀有度加权：同一个片段在越少条目里出现，权重越高。
+   这样「四级真题2026」里缺掉的高权重「四级」会显著拉低分数，
+   而「2026」这种满地都有的数字片段权重很低，不会把无关条目捞进来。 */
+var _gramDf = null;
+function gramDf() {
+  if (_gramDf) return _gramDf;
+  var df = Object.create(null);
+  SITE_DATA.items.forEach(function (it) {
+    var st = searchText(it), seen = Object.create(null);
+    for (var i = 0; i < st.length - 1; i++) {
+      var g = st.substr(i, 2);
+      if (seen[g]) continue;
+      seen[g] = 1;
+      df[g] = (df[g] || 0) + 1;
+    }
+  });
+  _gramDf = df;
+  return df;
+}
+function gramCover(text, token) {
+  var n = token.length - 1;
+  if (n < 1) return 0;
+  var df = gramDf(), N = SITE_DATA.items.length;
+  var hit = [], covered = {}, i, g, wt;
+  var wTotal = 0, wHit = 0;
+  for (i = 0; i < n; i++) {
+    g = token.substr(i, 2);
+    wt = Math.log(1 + N / ((df[g] || 0) + 1));
+    wTotal += wt;
+    if (text.indexOf(g) >= 0) {
+      hit[i] = 1;
+      covered[token.charAt(i)] = 1;
+      covered[token.charAt(i + 1)] = 1;
+    }
+  }
+  for (i = 0; i < n; i++) {
+    g = token.substr(i, 2);
+    wt = Math.log(1 + N / ((df[g] || 0) + 1));
+    if (hit[i]) { wHit += wt; continue; }
+    var c1 = token.charAt(i), c2 = token.charAt(i + 1);
+    var prevHit = i === 0 ? true : !!hit[i - 1];
+    var nextHit = i === n - 1 ? true : !!hit[i + 1];
+    if (prevHit && nextHit && covered[c1] && covered[c2] && RE_CJK.test(c1) && RE_CJK.test(c2)) wHit += wt;
+  }
+  return wTotal ? wHit / wTotal : 0;
+}
+function computeScore(it, q) {
+  var sq = searchQuery(q);
+  if (!sq.whole) return 100;
+  var sc = scoreFor(it, sq);
+  if (sq.alt) {
+    var alt = scoreFor(it, sq.alt);
+    if (alt > sc) sc = alt;
+  }
+  return sc;
+}
+function scoreFor(it, sq) {
+  var title = normText(it.title), st = searchText(it);
+  if (title.indexOf(sq.whole) >= 0) return 100;
+  if (st.indexOf(sq.whole) >= 0) return 85;
+
+  var allOk = true, anyFuzzy = false, titleHits = 0, covSum = 0;
+  for (var i = 0; i < sq.toks.length; i++) {
+    var tk = sq.toks[i], hit = false;
+    for (var j = 0; j < tk.alts.length; j++) {
+      if (st.indexOf(tk.alts[j]) >= 0) { hit = true; break; }
+    }
+    if (!hit && tk.cats && tk.cats.indexOf(it.category) >= 0) hit = true;
+    if (!hit) {
+      if (tk.t.length >= 2) {
+        var cov = gramCover(st, tk.t);
+        if (cov >= 0.7) { hit = true; anyFuzzy = true; covSum += cov; }
+      }
+      if (!hit) { allOk = false; break; }
+    }
+    if (title.indexOf(tk.t) >= 0) titleHits++;
+  }
+  if (allOk) {
+    if (!anyFuzzy) return 60 + Math.min(8, titleHits * 2);
+    return 40 + Math.round(Math.min(1, covSum / sq.toks.length) * 15);
+  }
+  if (sq.whole.length >= 3) {
+    var c = gramCover(st, sq.whole);
+    if (c >= 0.6) return Math.round(c * 50);
+  }
+  return 0;
+}
+function searchScore(it, q) {
+  if (it.__sq === q) return it.__sc;
+  var v = computeScore(it, q);
+  it.__sq = q; it.__sc = v;
+  return v;
+}
 function matchQuery(it, q, terms) {
-  if (!terms || !terms.length) return true;
-  return terms.some(t => itemCore(it).indexOf(t) >= 0);
+  return searchScore(it, q) >= 60;
 }
 
 /* ---------- 统一排序：有链接优先 → 热度 → P0 优先 ---------- */

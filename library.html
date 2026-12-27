@@ -76,7 +76,7 @@
 <script src="data/data.js?v=20261202p"></script>
 <script src="data/calendar.js?v=20261202p"></script>
 <script src="data/professionals.js?v=20261202p"></script>
-<script src="assets/app.js?v=20261202p"></script>
+<script src="assets/app.js?v=20261227a"></script>
 <script>
 (function(){
   var state = { q:'', cat:'', aud:'', pri:'', link:'', sub:'', calPaths:[], calEvent:'' };
@@ -274,8 +274,6 @@
 
   /* ---------- 渲染 ---------- */
   function render(){
-    var terms = expandQuery(state.q);
-    var catHits = catsMatchingQuery(state.q);
     /* 日历带过来的路径筛选：按 path→cat/sub 映射收窄范围；
        多个 path 只按分类集合，单个 path 且带 sub 时精确到子类。 */
     var calCats = {}, calSub = null, calN = 0;
@@ -286,7 +284,7 @@
       if (m.cat) calCats[m.cat] = 1;
       if (m.sub) calSub = m.sub;
     });
-    function pass(it, useSub){
+    function pass(it, useSub, qmode){
       if (state.cat && it.category !== state.cat) return false;
       if (state.aud && (it.audience || []).indexOf(state.aud) < 0) return false;
       if (state.pri && it.priority !== state.pri) return false;
@@ -298,9 +296,10 @@
         if (calN === 1 && calSub && it.subcategory !== calSub) return false;
       }
       if (state.q) {
-        // 命中的是某个考试大类（如「六级」→ 四六级），整类都算相关；其余靠标题关键词精准命中
-        var inCat = catHits.indexOf(it.category) >= 0;
-        if (!inCat && !matchQuery(it, state.q, terms)) return false;
+        // 分数 ≥60 为严格命中（整句 / 分词 / 同义词 / 分类别名）；fuzzy 档才收近似命中
+        var sc = searchScore(it, state.q);
+        if (qmode === 'fuzzy') { if (sc <= 0) return false; }
+        else if (sc < 60) return false;
       }
       return true;
     }
@@ -313,26 +312,45 @@
     }
     resultSection.style.display = '';
 
-    var baseList = SITE_DATA.items.filter(function(it){ return pass(it, false); });
-    var list = state.sub ? baseList.filter(function(it){ return it.subcategory === state.sub; }) : baseList;
-
     /* 查重：结果集内若有全套合集，隐藏其覆盖的拆条；同范围重复合集只留热度高的一份。
        若某次搜索只命中拆条、没命中合集，则保留拆条，避免搜索落空。 */
     var dedupFn = window.isSupersededByBundle;
     var coverFn = window.bundleCovers;
-    var keptBundles = dedupFn ? list.filter(function(it){ return it.bundle && !dedupFn(it); }) : list.filter(function(it){ return it.bundle; });
-    list = list.filter(function(it){
-      if (it.bundle) return keptBundles.indexOf(it) >= 0;
-      return !(coverFn && keptBundles.some(function(b){ return coverFn(b, it); }));
-    });
+    function collect(qmode){
+      var baseList = SITE_DATA.items.filter(function(it){ return pass(it, false, qmode); });
+      var list = state.sub ? baseList.filter(function(it){ return it.subcategory === state.sub; }) : baseList;
+      var keptBundles = dedupFn ? list.filter(function(it){ return it.bundle && !dedupFn(it); }) : list.filter(function(it){ return it.bundle; });
+      return list.filter(function(it){
+        if (it.bundle) return keptBundles.indexOf(it) >= 0;
+        return !(coverFn && keptBundles.some(function(b){ return coverFn(b, it); }));
+      });
+    }
 
-    list.sort(sortItems);
+    /* 先按严格命中筛；一条都没有时才放宽到近似命中 */
+    var fuzzyMode = false;
+    var list = collect('strict');
+    if (state.q && !list.length) {
+      var relaxed = collect('fuzzy');
+      if (relaxed.length) { list = relaxed; fuzzyMode = true; }
+    }
+
+    /* 有搜索词时按相关度排（整句标题 > 整句字段 > 分词 > 近似），同分再走原排序 */
+    if (state.q) {
+      var qnow = state.q;
+      list.sort(function(a, b){
+        return (searchScore(b, qnow) - searchScore(a, qnow)) || sortItems(a, b);
+      });
+    } else {
+      list.sort(sortItems);
+    }
 
     var bundles = list.filter(function(it){ return it.bundle; });
     var rest = list.filter(function(it){ return !it.bundle; });
 
     var countEl = document.getElementById('resultCount');
-    countEl.textContent = '找到 ' + list.length + ' 条资料' + (bundles.length ? ' · 已按全套合集去重' : '');
+    countEl.textContent = '找到 ' + list.length + ' 条资料'
+      + (fuzzyMode ? ' · 未找到完全匹配，按相近程度排序' : '')
+      + (bundles.length ? ' · 已按全套合集去重' : '');
     renderCalBar();
 
     if (list.length === 0) {
