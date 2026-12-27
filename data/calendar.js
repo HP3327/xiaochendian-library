@@ -2,9 +2,9 @@
    小沉淀资料库 · 日历事件数据（独立于 data/data.js）
    本文件不修改任何资料条目；日历与资料通过 paths 路径标识符关联。
 
-   LAST_UPDATED: 2026-12-02
-   MAINTENANCE:  2026-12-02 补 12/01「四六级准考证打印开放」endDate 至 12/12（笔试当天）
-   NEXT_REVIEW:  2027-01-05（检查 1 月报名窗口、考研出分是否有官方更新）
+   LAST_UPDATED: 2026-12-27
+   MAINTENANCE:  2026-12-27 补 2 个后续节点（国考面试、考研复试）；期末周 paths 增补 skill（对齐猴博士等技能类期末资料）
+   NEXT_REVIEW:  2027-01-10（检查 1/8 教资报名、国考出分与面试公告、考研出分预告）
 
    DATA_SOURCES（按类别列出每个日期的时间来源，维护者逐条核对）：
      考研      教育部《全国硕士研究生招生工作管理规定》/ 研招网 yz.chsi.com.cn
@@ -31,10 +31,10 @@
    ============================================================ */
 
 var CALENDAR_META = {
-  lastUpdated: '2026-12-02',
-  nextReview: '2027-01-05',
-  reviewNote: '检查 1 月报名窗口、考研出分是否有官方更新',
-  batch: '第一批 40 条 + 第二批 45 条，共 85 条（12 个月全覆盖）'
+  lastUpdated: '2026-12-27',
+  nextReview: '2027-01-10',
+  reviewNote: '检查 1/8 教资报名、国考出分与面试公告、考研出分预告',
+  batch: '第一批 40 条 + 第二批 45 条 + 第三批 2 条，共 87 条（12 个月全覆盖）'
 };
 
 /* 路径标识符 → 资料库筛选参数。3.1 跳 library.html 时查此表生成 cat / sub。 */
@@ -77,18 +77,20 @@ var CALENDAR_EVENTS = [
   { id:'2026-12-12-exam-cet', date:'2026-12-12', title:'英语四六级笔试（CET4/CET6）', fullTitle:'2026 年下半年全国大学英语四、六级考试笔试', type:'exam', status:'scheduled', paths:['cet','cet/真题','cet/全套'], audience:['大一','大二','大三','大四'], confidence:'official', source:'中国教育考试网', officialUrl:'https://www.neea.edu.cn/', note:'四级 9:00—11:20、六级 15:00—17:25，提前 30 分钟到场试音，考完不对答案直接转期末。' },
   { id:'2026-12-19-exam-kaoyan', date:'2026-12-19', endDate:'2026-12-20', title:'2027 考研初试', fullTitle:'2027 年全国硕士研究生招生考试初试', type:'exam', status:'scheduled', paths:['kaoyan','kaoyan/冲刺·政治','kaoyan/冲刺·数学','kaoyan/冲刺·408'], audience:['大三','大四'], confidence:'official', source:'教育部《2027 年全国硕士研究生招生工作管理规定》', officialUrl:'https://www.moe.gov.cn/', note:'19 日上午政治/管理类综合、下午外语，20 日业务课；按两天分装文具，考后关注 2 月出分与 3 月国家线。' },
   { id:'2026-12-21-exam-ncre-province', date:'2026-12-21', endDate:'2026-12-26', title:'部分省份高校计算机等级考试', type:'exam', status:'scheduled', paths:['skill'], audience:['大一','大二','大三'], confidence:'pending', source:'各省教育厅 / 本校教务通知', region:'各省不同', note:'云南等地 12 月开考一级、二级 C/Java/Python，非全国统考，以本校教务通知为准。' },
-  { id:'2026-12-26-semester-final', date:'2026-12-26', endDate:'2027-01-05', title:'高校期末考试周（多数院校）', type:'semester', status:'scheduled', paths:['basic','tool'], audience:['大一','大二','大三','大四','研一','研二'], confidence:'estimated', source:'各校教务处官网 / 教务系统校历', note:'查本校教务处官网发布的校历排复习表，考研生如需缓考今天交申请，别拖到考前。' },
+  { id:'2026-12-26-semester-final', date:'2026-12-26', endDate:'2027-01-05', title:'高校期末考试周（多数院校）', type:'semester', status:'scheduled', paths:['basic','skill','tool'], audience:['大一','大二','大三','大四','研一','研二'], confidence:'estimated', source:'各校教务处官网 / 教务系统校历', note:'查本校教务处官网发布的校历排复习表，考研生如需缓考今天交申请，别拖到考前。' },
   { id:'2026-12-28-internship-qiuzhao', date:'2026-12-28', endDate:'2027-01-20', title:'秋招补录 / 次年春招预热', type:'internship', status:'scheduled', paths:['job'], audience:['大四','研二','研三'], confidence:'estimated', source:'各企业校招公众号', note:'补录岗位少但流程快，关注目标企业招聘公众号、别等官网更新，简历先按岗位改 3 版。' },
   { id:'2027-01-07-registration-testdaf', date:'2027-01-07', endDate:'2027-01-26', title:'德福 TestDaF 3月场报名', type:'registration', status:'scheduled', paths:['lang'], audience:['大二','大三','大四'], confidence:'pending', source:'教育部考试中心德福考试网 / testdaf.de', note:'对应 3/27 考试、5/8 出分，窗口 20 天，今天上教育部考试中心德福考试网确认考位再排复习。' },
   { id:'2027-01-08-registration-teach', date:'2027-01-08', endDate:'2027-01-14', title:'2027 上半年教资笔试报名', type:'registration', status:'scheduled', paths:['teach'], audience:['大二','大三','大四'], confidence:'estimated', source:'各省教育考试院 / 中国教育考试网 ntce.neea.edu.cn', officialUrl:'https://ntce.neea.edu.cn/', note:'参考往年 1 月上旬开放、窗口约一周，今天起每天看一次本省考试院公告，错过不补。' },
   { id:'2027-01-26-registration-liankao', date:'2027-01-26', endDate:'2027-01-31', title:'多省联考公告发布', type:'registration', status:'scheduled', paths:['civil','job/考公'], audience:['大三','大四','研二','研三'], confidence:'estimated', source:'各省人事考试网', region:'各省不同', note:'20 余省份统一命题但报名系统各自独立，公告出来先记本省报名起止，别只记笔试日。' },
   { id:'2027-01-01-result-guokao', date:'2027-01-01', endDate:'2027-01-31', title:'2027 国考笔试成绩查询', type:'result', status:'scheduled', paths:['civil','job/考公'], audience:['大四','研二','研三'], confidence:'pending', source:'国家公务员局 2027 国考公告', dateLabel:'2027-01（具体日待公布）', monthOnly:true, note:'官方只明确 1 月可查、具体日另行通知，盯国家公务员局官网，同时先备面试素材。' },
+  { id:'2027-02-01-exam-guokao-interview', date:'2027-02-01', endDate:'2027-03-31', title:'2027 国考面试（各招录机关组织）', type:'exam', status:'scheduled', paths:['civil','job/考公'], audience:['大四','研二','研三'], confidence:'estimated', source:'国家公务员局 / 各招录机关面试公告', officialUrl:'https://www.scs.gov.cn/', note:'成绩公布后各机关陆续发面试公告，1—2 月就备结构化与无领导，今天先把面试题库过一遍、按岗位整理答题素材。' },
   { id:'2027-02-20-result-kaoyan', date:'2027-02-20', endDate:'2027-02-28', title:'考研初试成绩公布', type:'result', status:'scheduled', paths:['kaoyan'], audience:['大三','大四'], confidence:'estimated', source:'研招网 yz.chsi.com.cn / 各省教育考试院', officialUrl:'https://yz.chsi.com.cn/', dateLabel:'2027-02 中下旬', note:'参考往年 2 月下旬、各省不同，今天上研招网 yz.chsi.com.cn 与各省教育考试院查出分安排，提前存好准考证号，出分当天直接算排名。' },
   { id:'2027-02-28-semester-start', date:'2027-02-28', endDate:'2027-03-05', title:'春季开学周', type:'semester', status:'scheduled', paths:['tool'], audience:['大一','大二','大三','大四'], confidence:'estimated', source:'各校教务处官网 / 教务系统校历', note:'开学前查本校教务处官网的校历与补考通知，把本学期考试月抄进计划表。' },
   { id:'2027-03-07-exam-teach', date:'2027-03-07', title:'2027 上半年教资笔试', type:'exam', status:'scheduled', paths:['teach'], audience:['大二','大三','大四'], confidence:'estimated', source:'中国教育考试网 ntce.neea.edu.cn', officialUrl:'https://ntce.neea.edu.cn/', dateLabel:'2027-03 上旬', note:'2026 上半年为 3/7、2027 具体日待公告，本月只做整套真题限时练，别再铺新资料。' },
   { id:'2027-03-13-exam-shengkao', date:'2027-03-13', endDate:'2027-03-14', title:'多省联考笔试', type:'exam', status:'scheduled', paths:['civil','job/考公'], audience:['大三','大四','研二','研三'], confidence:'estimated', source:'各省人事考试网', note:'参考往年 3 月中旬周末、上午行测下午申论，今天上本省人事考试网确认是否参加联考并打印准考证。' },
   { id:'2027-03-15-registration-cet', date:'2027-03-15', endDate:'2027-03-31', title:'2027 上半年四六级报名', type:'registration', status:'scheduled', paths:['cet'], audience:['大一','大二','大三','大四'], confidence:'estimated', source:'中国教育考试网 cet-bm.neea.edu.cn', officialUrl:'https://www.neea.edu.cn/', note:'参考往年 3 月中下旬分批开放、窗口仅 7—10 天，从 2 月底起每天看一次本校教务处通知。' },
   { id:'2027-03-15-result-kaoyan-line', date:'2027-03-15', title:'考研国家线公布', type:'result', status:'scheduled', paths:['kaoyan'], audience:['大三','大四'], confidence:'estimated', source:'教育部 / 研招网', officialUrl:'https://yz.chsi.com.cn/', note:'参考往年 3 月中旬，出线当天同步看目标院校复试线，过线立刻联系导师并订复试材料。' },
+  { id:'2027-03-20-exam-kaoyan-fushi', date:'2027-03-20', endDate:'2027-04-30', title:'2027 考研复试 / 调剂', type:'exam', status:'scheduled', paths:['kaoyan'], audience:['大四'], confidence:'estimated', source:'各招生单位研究生院官网 / 研招网', officialUrl:'https://yz.chsi.com.cn/', note:'国家线公布后各校自主划线，三月底至四月集中复试；今天先按目标院校研究生院官网往年复试细则备材料、练口语与专业课问答。' },
   { id:'2027-03-20-exam-tem8', date:'2027-03-20', title:'英语专业八级 TEM8', type:'exam', status:'scheduled', paths:['lang','lang/专八'], audience:['大四'], confidence:'official', source:'高校外语专业教学测试办公室', note:'8:30 开考、150 分钟，本周末只做整套限时模考，别再背新词。' },
   { id:'2027-03-01-exam-police', date:'2027-03-01', endDate:'2027-04-30', title:'公安院校公安专业联考', type:'exam', status:'scheduled', paths:['police'], audience:['大三','大四'], confidence:'estimated', source:'公安部 / 各省公安厅招警公告', region:'各省不同', note:'按往年在 3—4 月，招警与辅警各地时间不一，今天先确认本省公告口径再排体测。' },
   { id:'2027-04-01-registration-kaoyan-tiaoji', date:'2027-04-01', endDate:'2027-04-30', title:'考研调剂系统开放', type:'registration', status:'scheduled', paths:['kaoyan'], audience:['大三','大四'], confidence:'pending', source:'研招网调剂系统 yz.chsi.com.cn', officialUrl:'https://yz.chsi.com.cn/', dateLabel:'2027-04 下旬起', note:'具体开放日以研招网公告为准，本月先把 3 所备选院校的调剂办法存好，开放当天直接填。' },
